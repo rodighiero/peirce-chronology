@@ -1,0 +1,12 @@
+# Secrets
+.env
+
+# Data: the Zenodo archive is very large (15+ GB); never commit it
+data/
+*.zip
+*.part
+
+# System and Python
+.DS_Store
+__pycache__/
+*.pyc
