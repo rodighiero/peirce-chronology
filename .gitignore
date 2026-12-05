@@ -10,3 +10,9 @@ data/
 .DS_Store
 __pycache__/
 *.pyc
+
+# Web
+web/node_modules/
+web/dist/
+# Generated from the restricted dataset by scripts/build_timeline.py
+web/public/timeline.json
