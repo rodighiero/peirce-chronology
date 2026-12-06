@@ -20,12 +20,33 @@ The script downloads every file in the record, checks it against Zenodo's MD5 ch
 
 Use `--no-unzip` to download only.
 
+## Timeline
+
+A web page that compares the dating systems for every unit in the dataset. Each unit is a row, years run left to right, and rows are sorted by average date. MAD-P's estimates for the undated units are shown in red, as a strip of per-year probabilities with a mark at the most likely year. The human catalogue dates (Irvine, Kloesel, Houghton, Logic Notebook) are shown in quieter colors.
+
+Moving the pointer up and down hovers a unit. A lens magnifies the rows around the pointer and labels each with its MS number. The panel at the bottom shows the hovered unit's title, its catalogue dates, the MAD-P estimate and the full probability distribution. Click to pin a unit. Type an MS number or part of a title to find units, and press Esc to clear.
+
+Build the data, then run the page:
+
+```
+python3 scripts/build_timeline.py
+cd web
+npm install
+npm run dev
+```
+
+`build_timeline.py` reads the extracted dataset and writes `web/public/timeline.json`. That file is derived from the restricted data, so it is ignored by git. `npm run build` writes a static site to `web/dist/` that can be served from any folder.
+
 ## Folder structure
 
 ```
 peirce-chronology/
 ├── scripts/
-│   └── download.py      download and unzip the Zenodo data
+│   ├── download.py         download and unzip the Zenodo data
+│   └── build_timeline.py   extract every unit's dates for the timeline
+├── web/                 timeline page (Vite + D3)
+│   ├── src/             page code and styles
+│   └── public/          timeline.json (ignored by git)
 ├── data/                ignored by git
 │   ├── raw/             downloaded archive
 │   └── extracted/       unzipped contents
@@ -38,7 +59,7 @@ peirce-chronology/
 
 - Keep `.env` private: the token grants access to the restricted record.
 - Extraction needs free disk space at least equal to the unzipped size, on top of the archive itself.
-- Requires Python 3.9+ and no external packages.
+- The scripts require Python 3.9+ and no external packages. The timeline page requires Node.js.
 
 ## Citation
 
