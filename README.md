@@ -37,13 +37,22 @@ npm run dev
 
 `build_timeline.py` reads the extracted dataset and writes `web/public/timeline.json`. That file is derived from the restricted data, so it is ignored by git. `npm run build` writes a static site to `web/dist/` that can be served from any folder.
 
+The page is online at https://rodighiero.github.io/peirce-chronology/. To publish a new version:
+
+```
+python3 scripts/deploy.py
+```
+
+The script rebuilds `timeline.json` from the local dataset, builds the site, and force-pushes `web/dist/` to the `gh-pages` branch, which GitHub Pages serves. Only the page and its `timeline.json` (under 1 MB) are published, not the dataset. Use `--no-data` to reuse the existing `timeline.json`.
+
 ## Folder structure
 
 ```
 peirce-chronology/
 ├── scripts/
 │   ├── download.py         download and unzip the Zenodo data
-│   └── build_timeline.py   extract every unit's dates for the timeline
+│   ├── build_timeline.py   extract every unit's dates for the timeline
+│   └── deploy.py           publish the timeline on GitHub Pages
 ├── web/                 timeline page (Vite + D3)
 │   ├── src/             page code and styles
 │   └── public/          timeline.json (ignored by git)
