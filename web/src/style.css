@@ -83,7 +83,7 @@ html, html * { cursor: none !important; }
 }
 /* The model leads: its year in bold red. */
 .d-ms.d-year { color: var(--model); }
-.d-estimate { height: 14px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d-estimate { font-weight: 650; height: 14px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .d-dates dl { margin-top: auto; }
 .swatch { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
 .prob { display: block; }
@@ -105,12 +105,17 @@ html, html * { cursor: none !important; }
 svg.rows.hovering .tracks, svg.rows.hovering .marks { opacity: 0.7; }
 /* Highlighted rows: a soft band, a dark line, larger marks outlined in white, the MS number at the left. */
 .highlight { pointer-events: none; }
+/* The MS numbers of the rows inside the lens, in the left margin beside their rows. */
+.lens-labels text {
+  fill: var(--text-secondary); font-size: 6px; text-anchor: end; font-variant-numeric: tabular-nums; pointer-events: none;
+  paint-order: stroke; stroke: var(--surface-1); stroke-width: 2px; stroke-linejoin: round;
+}
 .highlight .band { fill: var(--text-primary); fill-opacity: 0.05; }
 .highlight .selected .band { fill-opacity: 0.08; }
 .highlight .hl-track { stroke: var(--text-primary); stroke-width: 1.5; }
 .highlight .hl-marks rect { stroke: var(--surface-1); stroke-width: 1.5; paint-order: stroke; shape-rendering: crispEdges; }
 .highlight .hl-label {
-  fill: var(--text-primary); font-size: 9px; text-anchor: end; font-variant-numeric: tabular-nums;
+  fill: var(--text-primary); font-size: 7px; font-weight: 600; text-anchor: end; font-variant-numeric: tabular-nums;
   paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px; stroke-linejoin: round;
 }
 

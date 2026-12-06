@@ -41,7 +41,7 @@ function showDetail(unit) {
   const m = unit.model;
   // The middle zone mirrors the left one: a small heading, the model's year large in red, its
   // probability and 80% interval on the line below, then one line per catalogue. Its swatches are the legend.
-  const dates = `<div class="d-kicker">MAD-P estimate</div>
+  const dates = `<div class="d-kicker">Estimate</div>
     <div class="d-ms d-year">${m ? m.year : "—"}</div>
     <div class="d-estimate">${m ? `${pct(m.probability)} likely · 80% within ${fmtRange(m.range)}` : ""}</div>
     ${facts(HUMAN.map((s) => {
@@ -59,7 +59,7 @@ function showDetail(unit) {
       ])}
     </div>
     <div class="d-dates">${dates}</div>
-    <div class="d-third"><div class="d-kicker">Probability by year</div><div id="prob"></div></div>`;
+    <div class="d-third"><div class="d-kicker">Distribution</div><div id="prob"></div></div>`;
   drawProbabilities(unit);
 }
 

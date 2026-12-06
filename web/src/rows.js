@@ -10,7 +10,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // Space around the rows and years; the decade lines still run the full height of the window.
 // Top leaves room for the decade labels, left for the MS labels; bottom is above the floating panel
 // (passed in as `bottom`).
-const MARGIN = { top: 28, bottom: 16, left: 64, right: 32 };
+const MARGIN = { top: 48, bottom: 32, left: 96, right: 64 };
 
 // Overview marks are sized for the eye, not the pixel grid: they fill their row (up to 3 px)
 // and are at least 2 px wide, so the systems' colors read as a texture even when rows are dense.
@@ -22,13 +22,21 @@ const MODEL_W = { min: 3, max: 5 };
 // the square root of the probability (relative to the highest in the dataset), so faint tails stay visible.
 const P_MIN = 0.005;
 const stripAlpha = (p, pmax) => 0.06 + 0.5 * Math.sqrt(p / pmax);
-// The lens: a vertical fisheye around the pointer that spreads rows to about LENS_SPACING px apart.
-const LENS_R = 80;
-const LENS_SPACING = 6;
-const LENS_MAX = 8; // strongest distortion
-const LENS_STICKY = 0.4; // the lens stays put while the pointer is within this share of its radius
+// The lens: a magnifier around the pointer, LENS_SHARE of the chart's height, that spaces the rows
+// inside it evenly (at least LABEL_GAP px apart), so each one has room for its MS number in the left
+// margin; the lens is exactly as tall as that list. The rows it pushes aside are squeezed into the
+// rows next to it, over LENS_SPREAD times the room it takes, so every row stays inside the chart:
+// at the top and bottom the lens stops at the edge and the rows beyond the other side make room.
+const LENS_SHARE = 0.2;
+const LENS_SPREAD = 1.5;
+// Rows inside the lens are drawn LENS_MARK of their spacing tall (at most LENS_MARK_MAX px).
+const LENS_MARK = 0.6;
+const LENS_MARK_MAX = 5;
+const LENS_STICKY = 0.4; // the lens stays put while the pointer is within this share of its half-height
 // Highlighted (hovered or selected) rows.
 const HL = { band: 9, markH: 7, markW: 3, modelW: 5, maxLabels: 10 };
+const LABEL_GAP = 7; // the least spacing of the MS labels in the lens
+const LABEL_X = MARGIN.left - 8; // the right end of the MS labels
 
 // Every year a unit's marks sit on (a range counts as its first and last year).
 const markYears = (u) => marksFor(u).flatMap((m) => (m.end > m.start ? [m.start, m.end] : [m.start]));
@@ -61,6 +69,16 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
   const BOTTOM = Math.max(TOP + 1, height - bottom - MARGIN.bottom); // where the rows end
   // The rows share the available height evenly (they may be thinner than a pixel and overlap), so all of them fit.
   const ROW = (BOTTOM - TOP) / Math.max(1, rows.length);
+  // The lens shows `k` rows on each side of its focus, `lensGap` px apart, as many as fit in LENS_SHARE of
+  // the chart's height. Its half-heights: `src` of the chart, shown magnified over `inner` px. It takes
+  // `extra` px from the rows around it, squeezed over up to `zone` px of them.
+  const lensH = (BOTTOM - TOP) * LENS_SHARE;
+  const k = Math.max(1, Math.floor((lensH / LABEL_GAP - 1) / 2));
+  const lensGap = lensH / (2 * k + 1);
+  const src = (k + 0.5) * ROW;
+  const inner = lensH / 2;
+  const extra = 2 * (inner - src);
+  const zone = extra * LENS_SPREAD;
   const x = d3.scaleBand(years, [MARGIN.left, width - MARGIN.right]).paddingInner(0.1);
   const slot = x.bandwidth() / SYSTEMS.length;
   // Each system has its own sub-slot inside the year band, so same-year marks sit side by side.
@@ -107,7 +125,7 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
   const markNodes = markGs.nodes();
 
   const labels = svg.append("g").attr("class", "year-labels").selectAll("text")
-    .data(decades).join("text").attr("y", 14).text((d) => d);
+    .data(decades).join("text").attr("y", MARGIN.top - 8).text((d) => d);
   // The lens looks like a pane of glass in front of the rows: a clear middle, a shaded rim, a white sheen
   // near its top edge, and thin edges. It's all one static gradient that slides with the focus,
   // so moving it costs nothing (no filters).
@@ -119,34 +137,56 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
     [0.3, "#ffffff", 0.04], [0.7, "#ffffff", 0.04], [0.9, "#191919", 0.03], [1, "#191919", 0.12],
   ]) glass.append("stop").attr("offset", offset).attr("stop-color", color).attr("stop-opacity", opacity);
   const lensG = svg.append("g").attr("class", "lens").style("display", "none");
-  lensG.append("rect").attr("class", "lens-glass").attr("y", -LENS_R).attr("height", LENS_R * 2)
+  lensG.append("rect").attr("class", "lens-glass").attr("y", -inner).attr("height", inner * 2)
     .attr("x", 0).attr("width", width).attr("fill", "url(#lens-glass)");
-  lensG.selectAll("line").data([-LENS_R, LENS_R]).join("line").attr("class", "lens-edge")
+  lensG.selectAll("line").data([-inner, inner]).join("line").attr("class", "lens-edge")
     .attr("y1", (v) => v).attr("y2", (v) => v).attr("x1", 0).attr("x2", width);
+  const lensLabels = svg.append("g").attr("class", "lens-labels");
   const highlight = svg.append("g").attr("class", "highlight");
 
   // Lens state.
   let pointerY = clamp(lastPointerY ?? (TOP + BOTTOM) / 2, TOP, BOTTOM); // the pointer's last y
-  let f = null; // the lens's focus (screen y), or null when the lens is off
+  let f = null; // the lens's focus: the middle of the rows it magnifies, in unmagnified y
   let hoverI = null;
-  const strength = () => clamp(LENS_SPACING / ROW - 1, 0, LENS_MAX);
-  let D = 0;
+  // The lens is off when the rows are already `lensGap` px apart or more.
+  const on = () => f != null && ROW < lensGap;
+  // The focus keeps the magnified rows inside the chart.
+  const fMin = TOP + src, fMax = BOTTOM - src;
 
-  // Sarkar–Brown fisheye: rows within LENS_R of the focus spread apart; the rest stay put.
+  // The lens's layout for focus `f`, in unmagnified y (s) and on screen (v): the rows in [s0, s1] are
+  // shown over [v0, v1], `lensGap` px apart; those in [a0, s0] and [s1, a1] are squeezed into [a0, v0]
+  // and [v1, a1]; the rest stay put. The squeeze zones stop at the chart's edges, and the room the lens
+  // takes is split between them in proportion to their size, so near an edge the lens stops there.
+  const layout = (f) => {
+    const s0 = f - src, s1 = f + src;
+    const za = Math.min(s0 - TOP, zone), zb = Math.min(BOTTOM - s1, zone);
+    const v0 = s0 - (za + zb > 0 ? extra * za / (za + zb) : extra / 2);
+    return { s0, s1, a0: s0 - za, a1: s1 + zb, v0, v1: v0 + 2 * inner };
+  };
+  let L = null;
+  const setFocus = (nf) => { f = nf; L = nf == null ? null : layout(nf); };
+  // Piecewise-linear maps between unmagnified y and screen y.
+  const lerp = (y, a, b, c, d) => (b === a ? c : c + (y - a) * (d - c) / (b - a));
   const lens = (sy) => {
-    if (f == null || D === 0) return sy;
-    const d = sy - f;
-    if (Math.abs(d) >= LENS_R) return sy;
-    const r = Math.abs(d) / LENS_R;
-    return f + Math.sign(d) * LENS_R * ((D + 1) * r) / (D * r + 1);
+    if (!on() || sy <= L.a0 || sy >= L.a1) return sy;
+    if (sy < L.s0) return lerp(sy, L.a0, L.s0, L.a0, L.v0);
+    if (sy <= L.s1) return lerp(sy, L.s0, L.s1, L.v0, L.v1);
+    return lerp(sy, L.s1, L.a1, L.v1, L.a1);
   };
   const unlens = (py) => {
-    if (f == null || D === 0) return py;
-    const d = py - f;
-    if (Math.abs(d) >= LENS_R) return py;
-    const r = Math.abs(d) / LENS_R;
-    return f + Math.sign(d) * LENS_R * r / (D + 1 - D * r);
+    if (!on() || py <= L.a0 || py >= L.a1) return py;
+    if (py < L.v0) return lerp(py, L.a0, L.v0, L.a0, L.s0);
+    if (py <= L.v1) return lerp(py, L.v0, L.v1, L.s0, L.s1);
+    return lerp(py, L.v1, L.a1, L.s1, L.a1);
   };
+  // The lens's middle on screen, and the focus that puts it closest to screen y `c` (it grows with the focus).
+  const middle = (f) => layout(f).v0 + inner;
+  const focusFor = (c) => {
+    let lo = fMin, hi = Math.max(fMin, fMax);
+    for (let n = 0; n < 40; n++) { const m = (lo + hi) / 2; if (middle(m) < c) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  };
+  const inLens = (i) => on() && center(i) >= L.s0 && center(i) <= L.s1;
   const screenY = (i) => lens(center(i));
   // The rows whose undistorted screen y falls in [a, b] (the lens keeps rows inside its own extent).
   const range = (a, b) => [
@@ -155,20 +195,27 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
   ];
   let visible = [0, -1];
 
-  // Vertical positions only: what the lens changes.
+  // Vertical positions only: what the lens changes. Rows magnified by the lens are also drawn taller
+  // (their marks stretched to `lensMarkH`, their line thickened), so they read as separate lines.
   let markH = HAIR;
+  const lensMarkH = clamp(lensGap * LENS_MARK, MARK_H_MAX, LENS_MARK_MAX);
   const placeY = (i0, i1) => {
     for (let i = i0; i <= i1; i++) {
       const sy = screenY(i);
-      markNodes[i].setAttribute("transform", `translate(0,${snap(sy - markH / 2)})`);
+      const big = inLens(i);
+      const h = big ? lensMarkH : markH;
+      markNodes[i].setAttribute("transform", `translate(0,${snap(sy - h / 2)})${big ? ` scale(1,${h / markH})` : ""}`);
       const tr = trackEls[i];
-      if (tr) { const y = snap(sy - HAIR / 2) + HAIR / 2; tr.setAttribute("y1", y); tr.setAttribute("y2", y); }
+      if (tr) {
+        const y = snap(sy - HAIR / 2) + HAIR / 2;
+        tr.setAttribute("y1", y); tr.setAttribute("y2", y);
+        tr.setAttribute("stroke-width", big ? 1 : HAIR);
+      }
     }
   };
 
   // Everything. Only rows inside the box are shown; the rest are hidden.
   const draw = () => {
-    D = strength();
     const px = (v) => snap(v);
     grid.attr("x1", (d) => px(x(d)) - 1).attr("x2", (d) => px(x(d)) - 1);
     labels.attr("x", (d) => px(x(d)) + 2);
@@ -213,26 +260,39 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
   };
 
   const drawLens = () => {
-    const on = f != null && D > 0;
-    lensG.style("display", on ? null : "none");
-    if (on) lensG.attr("transform", `translate(0,${f})`);
+    lensG.style("display", on() ? null : "none");
+    if (on()) lensG.attr("transform", `translate(0,${L.v0 + inner})`);
   };
 
   // The hovered row and every selected one, drawn on top: a soft band, a dark line,
   // larger outlined marks, and the MS number at the left.
   const focusedI = data.map((d, i) => (focused.has(d.u.id) ? i : -1)).filter((i) => i >= 0);
+  // The MS number of every row inside the lens, beside its row in the left margin.
+  const drawLensLabels = (hl) => {
+    const items = [];
+    if (on()) {
+      const [a, b] = range(L.s0, L.s1);
+      for (let i = a; i <= b; i++) if (inLens(i)) items.push({ i, y: snap(screenY(i)) });
+    }
+    // Highlighted rows write their own label (at the same place), on top.
+    lensLabels.selectAll("text").data(items, (d) => d.i).join("text")
+      .attr("x", LABEL_X).attr("dy", "0.32em").attr("y", (d) => d.y)
+      .text((d) => (hl.has(d.i) ? "" : data[d.i].u.ms.replace("-", " ")));
+  };
+
   const drawHighlight = () => {
     const items = focusedI.map((i) => ({ i, selected: true, hover: i === hoverI }));
     if (hoverI != null && !focused.has(data[hoverI].u.id)) items.push({ i: hoverI, selected: false, hover: true });
     const showLabels = focusedI.length <= HL.maxLabels;
     const px = (v) => snap(v);
+    drawLensLabels(new Set(items.map((d) => d.i)));
     highlight.selectAll("g.hl").data(items, (d) => d.i).join((enter) => {
       const g = enter.append("g");
       g.append("rect").attr("class", "band").attr("y", -HL.band / 2).attr("height", HL.band).attr("x", 0).attr("width", width);
       g.append("line").attr("class", "hl-track");
       g.append("g").attr("class", "hl-strip");
       g.append("g").attr("class", "hl-marks");
-      g.append("text").attr("class", "hl-label").attr("x", MARGIN.left - 8).attr("dy", "0.32em");
+      g.append("text").attr("class", "hl-label").attr("x", LABEL_X).attr("dy", "0.32em");
       return g;
     })
       .attr("class", (d) => `hl${d.selected ? " selected" : ""}${d.hover ? " hover" : ""}`)
@@ -258,7 +318,7 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
   };
 
   // Draw once, with the lens on the pointer's last position.
-  f = pointerY;
+  setFocus(focusFor(pointerY));
   draw();
 
   // The row under screen y (the nearest one in the top margin), or null when there are none.
@@ -270,8 +330,9 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
   // Move the lens's focus, repositioning only the rows it touched before or touches now.
   const moveLens = (nf) => {
     if (nf === f) return;
-    const [a, b] = range(Math.min(f, nf) - LENS_R, Math.max(f, nf) + LENS_R);
-    f = nf;
+    const before = L;
+    setFocus(nf);
+    const [a, b] = range(Math.min(before.a0, L.a0), Math.max(before.a1, L.a1));
     placeY(Math.max(a, visible[0]), Math.min(b, visible[1]));
     drawLens();
   };
@@ -286,11 +347,11 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
   };
 
   // When the pointer comes back (into the window, or up from the panel) far from the lens, the lens
-  // glides to it instead of jumping; pointer moves during the glide retarget it.
+  // glides to it (screen y `to`) instead of jumping; pointer moves during the glide retarget it.
   let away = true;
   let glideTo = null;
   const glide = (to) => {
-    glideTo = to;
+    glideTo = focusFor(to);
     if (glideTimer) return;
     const from = f;
     glideTimer = d3.timer((t) => {
@@ -311,9 +372,11 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
       pointerY = lastPointerY = py;
       const back = away;
       away = false;
-      if (glideTimer || (back && Math.abs(py - f) > LENS_R)) return glide(py);
-      // The lens stays put while the pointer is near its focus, so the pointer moves across magnified rows.
-      if (Math.abs(py - f) > LENS_STICKY * LENS_R) moveLens(py - Math.sign(py - f) * LENS_STICKY * LENS_R);
+      const d = py - (L.v0 + inner);
+      if (glideTimer || (back && Math.abs(d) > inner)) return glide(py);
+      // The lens stays put while the pointer is near its middle, so the pointer moves across magnified rows.
+      // At the chart's top and bottom it stops at the edge, and the pointer goes on to its first or last row.
+      if (Math.abs(d) > LENS_STICKY * inner) moveLens(focusFor(py - Math.sign(d) * LENS_STICKY * inner));
       follow();
     });
   // Leaving the window through its top edge selects the first row, through its bottom edge the last
@@ -323,7 +386,7 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
     if (!rows.length) return;
     const { clientX: cx, clientY: cy } = event;
     const edge = Math.min(cy, height - cy, cx, width - cx);
-    const to = edge === cy ? center(0) : edge === height - cy ? center(rows.length - 1) : null;
+    const to = edge === cy ? TOP : edge === height - cy ? BOTTOM : null;
     if (to == null) return;
     pointerY = lastPointerY = to;
     glide(to);
