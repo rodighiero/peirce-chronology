@@ -4,13 +4,13 @@ export const FIRST_YEAR = 1849;
 export const LAST_YEAR = 1914;
 export const years = d3.range(FIRST_YEAR, LAST_YEAR + 1);
 
-// Dating systems, in display order. Colors are categorical slots 1–5.
+// Dating systems, in display order. Colors are defined in style.css: red for the model, quiet tones for the human datings.
 export const SYSTEMS = [
-  { key: "irvine", label: "Irvine", color: "var(--series-1)" },
-  { key: "kloesel", label: "Kloesel", color: "var(--series-2)" },
-  { key: "houghton", label: "Houghton catalogue", color: "var(--series-3)" },
-  { key: "logic", label: "Logic Notebook (MS 339)", color: "var(--series-4)" },
-  { key: "model", label: "MAD-P (Lorenzo's model)", color: "var(--series-5)" },
+  { key: "irvine", label: "Irvine", short: "Irvine", color: "var(--irvine)" },
+  { key: "kloesel", label: "Kloesel", short: "Kloesel", color: "var(--kloesel)" },
+  { key: "houghton", label: "Houghton catalogue", short: "Houghton", color: "var(--houghton)" },
+  { key: "logic", label: "Logic Notebook (MS 339)", short: "Logic Notebook", color: "var(--logic)" },
+  { key: "model", label: "MAD-P (Lorenzo's model)", short: "MAD-P", color: "var(--model)" },
 ];
 
 export const fmtRange = ([a, b]) => (a === b ? `${a}` : `${a}–${b}`);
@@ -38,22 +38,4 @@ export function describe(unit, key) {
       : null;
   }
   return unit.dates[key]?.map(fmtRange).join(", ") ?? null;
-}
-
-// Scholarly spread in years (0 when all scholarly dates agree or there is only one).
-export function scholarSpread(unit) {
-  const ys = marksFor(unit)
-    .filter((m) => m.system.key !== "model")
-    .flatMap((m) => [m.start, m.end]);
-  return ys.length ? d3.max(ys) - d3.min(ys) : 0;
-}
-
-export function legend(container) {
-  const el = document.createElement("div");
-  el.className = "legend";
-  el.innerHTML = SYSTEMS.map((s) => {
-    return `<span><svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden="true">
-      <rect x="-1.5" y="-5" width="3" height="10" fill="${s.color}"/></svg>${s.label}</span>`;
-  }).join("");
-  container.append(el);
 }

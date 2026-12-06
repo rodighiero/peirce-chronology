@@ -1,154 +1,156 @@
 import * as d3 from "d3";
 import "./style.css";
 import { SYSTEMS, FIRST_YEAR, LAST_YEAR, fmtRange, msNumber, esc, describe } from "./common.js";
-import { renderRows, SORTS, FILTERS } from "./rows.js";
-import { renderLanes } from "./lanes.js";
+import { renderRows } from "./rows.js";
 
 const $ = (id) => document.getElementById(id);
 const chartEl = $("chart");
-const tooltip = $("tooltip");
+const head = $("page-head");
 const detail = $("detail");
-const search = $("search");
-const matchCount = $("match-count");
-const sortEl = $("sort");
-const filterEl = $("filter");
+let query = "";
 
-const state = { view: "rows", sort: "first", filter: "all" };
 let units = [];
+let pMax = 1; // the highest per-year probability MAD-P gives any unit
 let focused = new Set();
-let view = null;
-
-for (const [k, v] of Object.entries(SORTS)) {
-  let parent = sortEl;
-  if (v.group) {
-    parent = [...sortEl.querySelectorAll("optgroup")].find((g) => g.label === v.group);
-    if (!parent) sortEl.append((parent = Object.assign(document.createElement("optgroup"), { label: v.group })));
-  }
-  parent.append(new Option(v.label, k));
-}
-for (const [k, v] of Object.entries(FILTERS)) filterEl.add(new Option(v.label, k));
 
 function render() {
-  const opts = { units, focused, sort: state.sort, filter: state.filter, onHover: showTooltip, onLeave: hideTooltip, onClick: selectUnit };
-  view = (state.view === "rows" ? renderRows : renderLanes)(chartEl, opts);
-  document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === state.view));
-  document.querySelectorAll(".rows-only").forEach((el) => (el.hidden = state.view !== "rows"));
+  // The chart fills the window; its years end above the floating panel at the bottom.
+  const bottom = window.innerHeight - head.getBoundingClientRect().top;
+  const opts = { units, focused, bottom, onHover: showDetail, onClick: selectUnit };
+  renderRows(chartEl, opts);
 }
 
-function showTooltip(unit, system, event) {
-  const lines = SYSTEMS.map((s) => [s, describe(unit, s.key)]).filter(([, d]) => d)
-    .map(([s, d]) => {
-      const text = `${esc(s.label)}: ${esc(d)}`;
-      return `<div class="tt-row"><span class="swatch" style="background:${s.color}"></span>${s === system ? `<b>${text}</b>` : text}</div>`;
-    }).join("");
-  tooltip.innerHTML = `<strong>${esc(unit.ms)} · ${esc(unit.title)}</strong>${lines}
-    <span class="muted">${esc(unit.shelfmark)} · ${unit.pages} pages · click for details</span>`;
-  tooltip.hidden = false;
-  tooltip.style.left = `${Math.min(event.clientX + 14, window.innerWidth - tooltip.offsetWidth - 8)}px`;
-  const top = event.clientY + 14;
-  tooltip.style.top = `${top + tooltip.offsetHeight > window.innerHeight ? event.clientY - tooltip.offsetHeight - 10 : top}px`;
-}
+// The detail panel always shows a unit: the hovered one (the chart keeps the last hovered row,
+// starting in the middle), or the pinned one right after a click or a search.
+let pinned = null;
+let shown;
 
-function hideTooltip() {
-  tooltip.hidden = true;
+const pct = d3.format(".0%");
+const swatch = (s) => `<span class="swatch" style="background:${s.color}"></span>`;
+const HUMAN = SYSTEMS.filter((s) => s.key !== "model");
+
+// A label/value list, one fact per line.
+const facts = (rows) => `<dl>${rows.map(([dt, dd, cls = ""]) => `<dt>${dt}</dt><dd class="${cls}">${dd}</dd>`).join("")}</dl>`;
+const none = '<span class="hint">—</span>';
+
+// The panel keeps the same lines in the same places for every unit,
+// so moving across the chart only changes values, never the layout.
+function showDetail(unit) {
+  if (unit === shown) return;
+  shown = unit;
+  const m = unit.model;
+  // The middle zone mirrors the left one: a small heading, the model's year large in red, its
+  // probability and 80% interval on the line below, then one line per catalogue. Its swatches are the legend.
+  const dates = `<div class="d-kicker">MAD-P estimate</div>
+    <div class="d-ms d-year">${m ? m.year : "—"}</div>
+    <div class="d-estimate">${m ? `${pct(m.probability)} likely · 80% within ${fmtRange(m.range)}` : ""}</div>
+    ${facts(HUMAN.map((s) => {
+      const v = describe(unit, s.key);
+      return [`${swatch(s)}${s.short}`, v ? esc(v) : none];
+    }))}`;
+  const status = unit === pinned ? '<span class="d-pin">Pinned</span>' : "";
+  const assigned = unit.assigned ? `${fmtRange([unit.assigned.start, unit.assigned.end])} (${esc(unit.assigned.source)})` : none;
+  detail.innerHTML = `<div class="d-id">
+      <div class="d-kicker">${status}${esc(unit.shelfmark)} · ${unit.pages} page${unit.pages === 1 ? "" : "s"}</div>
+      <div class="d-ms">${esc(unit.ms.replace("-", " "))}</div>
+      <div class="d-fulltitle">${esc(unit.title)}</div>
+      ${facts([
+        ["Catalogue date", assigned],
+      ])}
+    </div>
+    <div class="d-dates">${dates}</div>
+    <div class="d-third"><div class="d-kicker">Probability by year</div><div id="prob"></div></div>`;
+  drawProbabilities(unit);
 }
 
 function selectUnit(unit) {
-  hideTooltip();
+  pinned = unit;
   focused = new Set([unit.id]);
   render();
-  const rows = SYSTEMS.map((s) => {
-    const value = describe(unit, s.key);
-    return `<dt><span class="swatch" style="background:${s.color}"></span>${s.label}</dt>
-      <dd>${value ? esc(value) : '<span class="muted">—</span>'}</dd>`;
-  }).join("");
-  const assigned = unit.assigned
-    ? `Assigned date ${fmtRange([unit.assigned.start, unit.assigned.end])} from ${esc(unit.assigned.source)}.`
-    : "No date in the catalogues.";
-  detail.innerHTML = `<button class="close" type="button">Close</button>
-    <h2>${esc(unit.ms)} · ${esc(unit.title)}</h2>
-    <div class="muted">${esc(unit.shelfmark)} · ${unit.pages} pages · ${unit.split} · ${assigned}</div>
-    <dl>${rows}</dl>
-    <div id="prob"></div>`;
-  detail.hidden = false;
-  detail.querySelector(".close").addEventListener("click", clearFocus);
-  if (unit.model) drawProbabilities(unit.model);
+  shown = undefined;
+  showDetail(unit);
 }
 
 function clearFocus() {
+  pinned = null;
   focused = new Set();
-  detail.hidden = true;
-  search.value = "";
-  matchCount.textContent = "";
-  render();
+  query = "";
+  shown = undefined;
+  render(); // the chart reports its hovered row
 }
 
-function drawProbabilities(model) {
-  const w = Math.min(640, detail.clientWidth - 40);
-  const h = 120;
-  const m = { top: 8, right: 8, bottom: 22, left: 36 };
-  const data = model.probs.map((p, i) => [model.first + i, p]);
+// The model's per-year probabilities, with its most likely year, and the unit's
+// catalogue dates as colored ticks under the axis, so the two can be compared on one scale.
+function drawProbabilities(unit) {
+  const el = $("prob");
+  const w = (el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft)) || 320;
+  const h = 98; // the panel's 112 px minus the heading line
+  const m = { top: 10, right: 6, bottom: 20, left: 30 };
+  const model = unit.model;
+  const data = model ? model.probs.map((p, i) => [model.first + i, p]) : [];
   const x = d3.scaleLinear([FIRST_YEAR, LAST_YEAR], [m.left, w - m.right]);
-  const y = d3.scaleLinear([0, d3.max(data, (d) => d[1])], [h - m.bottom, m.top]).nice();
-  const svg = d3.select("#prob").append("svg").attr("class", "prob").attr("width", w).attr("height", h)
-    .attr("aria-label", "MAD-P probability for each year");
-  svg.append("rect").attr("class", "band")
-    .attr("x", x(model.range[0] - 0.5)).attr("width", x(model.range[1] + 0.5) - x(model.range[0] - 0.5))
-    .attr("y", m.top).attr("height", h - m.top - m.bottom);
-  svg.append("path").attr("class", "area").attr("d", d3.area().x((d) => x(d[0])).y0(y(0)).y1((d) => y(d[1]))(data));
-  svg.append("path").attr("class", "line").attr("d", d3.line().x((d) => x(d[0])).y((d) => y(d[1]))(data));
+  // The same probability scale for every unit (up to the dataset's highest), so heights compare across units.
+  const y = d3.scaleLinear([0, pMax], [h - m.bottom, m.top]).nice();
+  const svg = d3.select(el).append("svg").attr("class", "prob").attr("width", w).attr("height", h)
+    .attr("aria-label", "MAD-P probability for each year, with the catalogue dates below");
+  if (model) {
+    svg.append("path").attr("class", "area").attr("d", d3.area().x((d) => x(d[0])).y0(y(0)).y1((d) => y(d[1]))(data));
+    svg.append("path").attr("class", "line").attr("d", d3.line().x((d) => x(d[0])).y((d) => y(d[1]))(data));
+    svg.append("line").attr("class", "peak").attr("x1", x(model.year)).attr("x2", x(model.year))
+      .attr("y1", y(model.probability)).attr("y2", h - m.bottom);
+  }
   svg.append("g").attr("class", "axis").attr("transform", `translate(0,${h - m.bottom})`)
-    .call(d3.axisBottom(x).tickFormat(d3.format("d")).ticks(8).tickSizeOuter(0));
+    .call(d3.axisBottom(x).tickFormat(d3.format("d")).ticks(w < 260 ? 4 : 8).tickSizeOuter(0));
   svg.append("g").attr("class", "axis").attr("transform", `translate(${m.left},0)`)
     .call(d3.axisLeft(y).ticks(3).tickFormat(d3.format(".0%")).tickSizeOuter(0));
+  // Catalogue dates: a vertical colored line across the plot at each dated year; a range gets a line
+  // at each end and a faint fill between. Drawn under the axes, over the model's curve.
+  const spans = HUMAN.flatMap((s) => (unit.dates[s.key] ?? []).map(([a, b]) => ({ s, a, b })));
+  const cat = svg.insert("g", ".axis").attr("class", "cat");
+  cat.selectAll("rect").data(spans.filter((d) => d.b > d.a)).join("rect")
+    .attr("x", (d) => x(d.a)).attr("width", (d) => x(d.b) - x(d.a))
+    .attr("y", m.top).attr("height", h - m.top - m.bottom)
+    .attr("fill", (d) => d.s.color).attr("fill-opacity", 0.15);
+  cat.selectAll("line").data(spans.flatMap((d) => (d.b > d.a ? [{ ...d, yr: d.a }, { ...d, yr: d.b }] : [{ ...d, yr: d.a }])))
+    .join("line")
+    .attr("x1", (d) => x(d.yr)).attr("x2", (d) => x(d.yr))
+    .attr("y1", m.top).attr("y2", h - m.bottom)
+    .attr("stroke", (d) => d.s.color).attr("stroke-width", 2);
 }
 
 function onSearch() {
-  const q = search.value.trim().toLowerCase();
-  detail.hidden = true;
+  const q = query.trim().toLowerCase();
   if (!q) return clearFocus();
   const norm = (s) => s.toLowerCase().replace(/[\s-]/g, "");
   const hits = units.filter((u) => norm(u.ms) === norm(q) || u.title.toLowerCase().includes(q));
   focused = new Set(hits.map((u) => u.id));
-  matchCount.textContent = `${hits.length} match${hits.length === 1 ? "" : "es"}`;
-  if (hits.length === 1) selectUnit(hits[0]);
-  else render();
-  // In the row view, bring the first hit on screen.
-  const tops = hits.map((u) => view.rowTop(u.id)).filter((t) => t != null);
-  if (tops.length) window.scrollTo({ top: Math.min(...tops) - window.innerHeight / 3, behavior: "smooth" });
-}
-
-function renderTable() {
-  const head = ["MS", "Title", "Pages", ...SYSTEMS.map((s) => s.label)];
-  const body = units.map((u) => {
-    const cells = SYSTEMS.map((s) => (s.key === "model"
-      ? (u.model ? `${u.model.year} (${fmtRange(u.model.range)})` : "")
-      : describe(u, s.key) ?? ""));
-    return `<tr>${[u.ms, u.title, u.pages, ...cells].map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`;
-  });
-  $("table").innerHTML = `<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
-    <tbody>${body.join("")}</tbody></table>`;
+  if (hits.length === 1) return selectUnit(hits[0]);
+  shown = undefined;
+  render(); // the chart reports its hovered row
 }
 
 async function main() {
   const data = await fetch("./timeline.json").then((r) => r.json());
+  pMax = d3.max(data.units, (u) => (u.model ? d3.max(u.model.probs) : 0)) || 1;
   units = data.units.sort((a, b) => d3.ascending(msNumber(a.ms), msNumber(b.ms)));
   render();
 
-  let lastWidth = chartEl.clientWidth;
-  new ResizeObserver(() => {
-    if (chartEl.clientWidth !== lastWidth) (lastWidth = chartEl.clientWidth), render();
-  }).observe(chartEl);
+  // Redraw when the window or the header's height changes.
+  const size = () => `${chartEl.clientWidth}x${chartEl.clientHeight}x${head.offsetHeight}`;
+  let lastSize = size();
+  const onResize = () => { if (size() !== lastSize) (lastSize = size()), render(); };
+  new ResizeObserver(onResize).observe(chartEl);
+  new ResizeObserver(onResize).observe(head);
 
-  window.addEventListener("scroll", hideTooltip, { passive: true });
-  search.addEventListener("input", onSearch);
-  sortEl.addEventListener("change", () => { state.sort = sortEl.value; render(); });
-  filterEl.addEventListener("change", () => { state.filter = filterEl.value; render(); });
-  document.querySelectorAll("[data-view]").forEach((b) =>
-    b.addEventListener("click", () => { state.view = b.dataset.view; hideTooltip(); render(); }));
-  document.addEventListener("keydown", (e) => e.key === "Escape" && clearFocus());
-  $("table-view").addEventListener("toggle", (e) => {
-    if (e.target.open && !document.querySelector("#table table")) renderTable();
+  // There is no search field: typing anywhere searches (the matches are highlighted). Backspace deletes, Escape clears.
+  document.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "Escape") return clearFocus();
+    if (e.key === "Backspace") query = query.slice(0, -1);
+    else if (e.key.length === 1 && (query || e.key !== " ")) query += e.key;
+    else return;
+    e.preventDefault();
+    onSearch();
   });
 }
 

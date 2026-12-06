@@ -7,33 +7,10 @@
   </head>
   <body>
     <main class="viz-root">
-      <header>
-        <h1>Dating Peirce's manuscripts</h1>
-        <p class="subtitle">
-          Each archival unit can be dated by several systems: three scholarly sources, the Logic Notebook's
-          own page dates, and Lorenzo's MAD-P model for the undated units. "By unit" gives each unit one row,
-          drawn as a gray line with a colored tick for every system that dates it.
-        </p>
-        <div class="controls">
-          <div class="segmented" role="group" aria-label="View">
-            <button type="button" data-view="rows">By unit</button>
-            <button type="button" data-view="lanes">By system</button>
-          </div>
-          <label class="rows-only">Sort <select id="sort"></select></label>
-          <label class="rows-only">Show <select id="filter"></select></label>
-          <label>Find
-            <input id="search" type="search" placeholder="MS number or title" autocomplete="off" />
-          </label>
-          <span id="match-count" class="muted"></span>
-        </div>
+      <header id="page-head" class="page-head">
+        <aside id="detail" class="detail" aria-live="polite"></aside>
       </header>
       <div id="chart" aria-label="Timeline of manuscript dates by dating system"></div>
-      <aside id="detail" class="detail" hidden></aside>
-      <details id="table-view">
-        <summary>Table view</summary>
-        <div id="table"></div>
-      </details>
-      <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>
