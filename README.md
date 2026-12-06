@@ -2,6 +2,8 @@
 
 Dating the Peirce manuscripts. Part of the [Peirce Interprets Peirce](https://peirce-team.github.io/website/) project.
 
+**Timeline:** https://rodighiero.github.io/peirce-chronology/
+
 ## Data
 
 The source data is the Zenodo dataset [10.5281/zenodo.24821677](https://doi.org/10.5281/zenodo.24821677) (CC BY 4.0, currently restricted, access via share link). It is a single archive, `dating-peirce.zip`, larger than 15 GB. It is not stored in this repository.
@@ -22,9 +24,11 @@ Use `--no-unzip` to download only.
 
 ## Timeline
 
+The page is online at https://rodighiero.github.io/peirce-chronology/.
+
 A web page that compares the dating systems for every unit in the dataset. Each unit is a row, years run left to right, and rows are sorted by average date. MAD-P's estimates for the undated units are shown in red, as a strip of per-year probabilities with a mark at the most likely year. The human catalogue dates (Irvine, Kloesel, Houghton, Logic Notebook) are shown in quieter colors.
 
-Moving the pointer up and down hovers a unit. A lens magnifies the rows around the pointer and labels each with its MS number. The panel at the bottom shows the hovered unit's title, its catalogue dates, the MAD-P estimate and the full probability distribution. Click to pin a unit. Type an MS number or part of a title to find units, and press Esc to clear.
+Moving the pointer up and down hovers a unit. A lens magnifies the rows around the pointer and labels each with its MS number; at the top and bottom of the chart it stops at the edge. When the pointer leaves the window, the lens and the hovered unit stay where they were. The panel at the bottom always shows a unit: its title, its catalogue dates, the MAD-P estimate and the full probability distribution, on the same scale for every unit. Click to pin a unit. Type an MS number or part of a title to find units, and press Esc to clear.
 
 Build the data, then run the page:
 
@@ -35,15 +39,17 @@ npm install
 npm run dev
 ```
 
-`build_timeline.py` reads the extracted dataset and writes `web/public/timeline.json`. That file is derived from the restricted data, so it is ignored by git. `npm run build` writes a static site to `web/dist/` that can be served from any folder.
+`build_timeline.py` reads the extracted dataset and writes `web/public/timeline.json`: the dates, titles and MAD-P probabilities the page shows (under 1 MB). It is a build product, so it is not committed to `main`. `npm run build` writes a static site to `web/dist/` that can be served from any folder.
 
-The page is online at https://rodighiero.github.io/peirce-chronology/. To publish a new version:
+### Deploy
+
+To publish a new version online:
 
 ```
 python3 scripts/deploy.py
 ```
 
-The script rebuilds `timeline.json` from the local dataset, builds the site, and force-pushes `web/dist/` to the `gh-pages` branch, which GitHub Pages serves. Only the page and its `timeline.json` (under 1 MB) are published, not the dataset. Use `--no-data` to reuse the existing `timeline.json`.
+The script rebuilds `timeline.json` from the local dataset, builds the site, and force-pushes `web/dist/` to the `gh-pages` branch, which GitHub Pages serves (it updates in about a minute). Only the page and its `timeline.json` are published, not the dataset, which anyone can download from Zenodo. The dataset is only on your machine, so deploying is done locally, not by GitHub Actions. Use `--no-data` to reuse the existing `timeline.json`.
 
 ## Folder structure
 
@@ -53,14 +59,15 @@ peirce-chronology/
 │   ├── download.py         download and unzip the Zenodo data
 │   ├── build_timeline.py   extract every unit's dates for the timeline
 │   └── deploy.py           publish the timeline on GitHub Pages
-├── web/                 timeline page (Vite + D3)
-│   ├── src/             page code and styles
-│   └── public/          timeline.json (ignored by git)
-├── data/                ignored by git
-│   ├── raw/             downloaded archive
-│   └── extracted/       unzipped contents
-├── .env                 record ID and token (ignored by git)
-├── .env.example         template for .env
+├── web/                    timeline page (Vite + D3)
+│   ├── src/                page code and styles
+│   ├── public/             timeline.json (ignored by git)
+│   └── dist/               built site (ignored by git, published to gh-pages)
+├── data/                   ignored by git
+│   ├── raw/                downloaded archive
+│   └── extracted/          unzipped contents
+├── .env                    record ID and token (ignored by git)
+├── .env.example            template for .env
 └── README.md
 ```
 
