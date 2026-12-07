@@ -50,6 +50,9 @@ const firstYear = (u) => d3.min(markYears(u));
 let lastPointerY = null;
 // The lens's glide back to the pointer (see renderRows), stopped when the chart is redrawn.
 let glideTimer = null;
+// After the arrow keys move the selection, the mouse moves it relative to where the keys left it (the
+// real pointer, hidden, is elsewhere), until the pointer leaves the window.
+let relative = false;
 const GLIDE_MS = 350;
 
 // One row per unit, years running left to right, drawn in a box that fills the window (no zoom or pan:
@@ -367,8 +370,9 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
   // Listeners are named, so each re-render replaces the previous chart's.
   d3.select(window)
     .on("pointermove.rows", (event) => {
-      const [, py] = d3.pointer(event, svg.node());
-      if (py > BOTTOM + MARGIN.bottom) { away = true; return; }
+      let [, py] = d3.pointer(event, svg.node());
+      if (relative) py = clamp(pointerY + event.movementY, TOP, BOTTOM);
+      else if (py > BOTTOM + MARGIN.bottom) { away = true; return; }
       pointerY = lastPointerY = py;
       const back = away;
       away = false;
@@ -383,6 +387,7 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
   // (the lens glides there); leaving through a side keeps the current row.
   d3.select(document.documentElement).on("pointerleave.rows", (event) => {
     away = true;
+    relative = false;
     if (!rows.length) return;
     const { clientX: cx, clientY: cy } = event;
     const edge = Math.min(cy, height - cy, cx, width - cx);
@@ -392,6 +397,31 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
     glide(to);
   });
   svg.on("click", () => { if (hoverI != null) onClick(rows[hoverI]); });
+
+  // The up and down arrows move the hovered row by one (with Shift, by ten). The pointer can't be moved
+  // from a page, but it is hidden anyway: its position moves to the new row, and the lens slides along
+  // once the row leaves its sticky middle. The mouse then carries on from there (see `relative`).
+  d3.select(window).on("keydown.rows", (event) => {
+    const dir = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+    if (!dir || hoverI == null || event.metaKey || event.ctrlKey || event.altKey) return;
+    event.preventDefault();
+    if (glideTimer) { glideTimer.stop(); glideTimer = null; }
+    const i = clamp(hoverI + dir * (event.shiftKey ? 10 : 1), 0, rows.length - 1);
+    if (on()) {
+      // Slide the lens until the row is back within its sticky middle (or the lens reaches an edge).
+      for (let n = 0; n < 50 && Math.abs(lens(center(i)) - (L.v0 + inner)) > LENS_STICKY * inner; n++) {
+        const nf = clamp(f + Math.sign(lens(center(i)) - (L.v0 + inner)) * ROW, fMin, Math.max(fMin, fMax));
+        if (nf === f) break;
+        moveLens(nf);
+      }
+    }
+    pointerY = lastPointerY = screenY(i);
+    away = false;
+    relative = true;
+    hoverI = i;
+    drawHighlight();
+    onHover(rows[i]);
+  });
 
   // Hover the row under the pointer's last position (or the middle one).
   follow();

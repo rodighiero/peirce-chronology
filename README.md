@@ -28,7 +28,7 @@ The page is online at https://rodighiero.github.io/peirce-chronology/.
 
 A web page that compares the dating systems for every unit in the dataset. Each unit is a row, years run left to right, and rows are sorted by average date. MAD-P's estimates for the undated units are shown in red, as a strip of per-year probabilities with a mark at the most likely year. The human catalogue dates (Irvine, Kloesel, Houghton, Logic Notebook) are shown in quieter colors.
 
-Moving the pointer up and down hovers a unit. A lens magnifies the rows around the pointer and labels each with its MS number; at the top and bottom of the chart it stops at the edge. When the pointer leaves the window, the lens and the hovered unit stay where they were. The panel at the bottom always shows a unit: its title, its catalogue dates, the MAD-P estimate and the full probability distribution, on the same scale for every unit. Click to pin a unit. Type an MS number or part of a title to find units, and press Esc to clear.
+Moving the pointer up and down hovers a unit. A lens magnifies the rows around the pointer and labels each with its MS number; at the top and bottom of the chart it stops at the edge. When the pointer leaves the window, the lens and the hovered unit stay where they were. The panel at the bottom always shows a unit: its title, its catalogue dates, the MAD-P estimate and the full probability distribution, on the same scale for every unit. The up and down arrows move to the previous or next unit (with Shift, ten at a time). Click to pin a unit. Type an MS number or part of a title to find units, and press Esc to clear.
 
 Build the data, then run the page:
 
