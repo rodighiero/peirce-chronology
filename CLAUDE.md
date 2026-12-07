@@ -19,7 +19,7 @@ Python 3.9+, standard library only (no dependencies, no tests or linter yet).
 Timeline web page (Vite + D3, static output, no framework):
 
 ```
-python3 scripts/build_timeline.py   # dataset → web/public/timeline.json (git-ignored, derived from restricted data)
+python3 scripts/build_timeline.py   # dataset → web/public/timeline.json (committed, so Git-based deploys include it)
 npm install
 npm run dev                         # local dev server with reload
 npm run build                       # static site in dist/ (relative base, deployable anywhere)
