@@ -34,12 +34,11 @@ Build the data, then run the page:
 
 ```
 python3 scripts/build_timeline.py
-cd web
 npm install
 npm run dev
 ```
 
-`build_timeline.py` reads the extracted dataset and writes `web/public/timeline.json`: the dates, titles and MAD-P probabilities the page shows (under 1 MB). It is a build product, so it is not committed to `main`. `npm run build` writes a static site to `web/dist/` that can be served from any folder.
+`build_timeline.py` reads the extracted dataset and writes `web/public/timeline.json`: the dates, titles and MAD-P probabilities the page shows (under 1 MB). It is a build product, so it is not committed to `main`. `npm run build` writes a static site to `dist/` that can be served from any folder.
 
 ### Deploy
 
@@ -49,7 +48,7 @@ To publish a new version online:
 python3 scripts/deploy.py
 ```
 
-The script rebuilds `timeline.json` from the local dataset, builds the site, and force-pushes `web/dist/` to the `gh-pages` branch, which GitHub Pages serves (it updates in about a minute). Only the page and its `timeline.json` are published, not the dataset, which anyone can download from Zenodo. The dataset is only on your machine, so deploying is done locally, not by GitHub Actions. Use `--no-data` to reuse the existing `timeline.json`.
+The script rebuilds `timeline.json` from the local dataset, builds the site, and force-pushes `dist/` to the `gh-pages` branch, which GitHub Pages serves (it updates in about a minute). Only the page and its `timeline.json` are published, not the dataset, which anyone can download from Zenodo. The dataset is only on your machine, so deploying is done locally, not by GitHub Actions. Use `--no-data` to reuse the existing `timeline.json`.
 
 ## Folder structure
 
@@ -61,13 +60,15 @@ peirce-chronology/
 │   └── deploy.py           publish the timeline on GitHub Pages
 ├── web/                    timeline page (Vite + D3)
 │   ├── src/                page code and styles
-│   ├── public/             timeline.json (ignored by git)
-│   └── dist/               built site (ignored by git, published to gh-pages)
+│   └── public/             timeline.json (ignored by git)
+├── dist/                   built site (ignored by git, published to gh-pages)
 ├── data/                   ignored by git
 │   ├── raw/                downloaded archive
 │   └── extracted/          unzipped contents
 ├── .env                    record ID and token (ignored by git)
 ├── .env.example            template for .env
+├── package.json            npm scripts (dev, build)
+├── vite.config.js          serves and builds web/
 └── README.md
 ```
 

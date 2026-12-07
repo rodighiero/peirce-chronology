@@ -1,7 +1,7 @@
 """Publish the timeline page on GitHub Pages.
 
 Rebuilds web/public/timeline.json from the local dataset, builds the static site, and force-pushes
-web/dist/ to the gh-pages branch, which GitHub Pages serves. Only the site is published (the page and
+dist/ to the gh-pages branch, which GitHub Pages serves. Only the site is published (the page and
 its small timeline.json), never the dataset itself.
 
     python3 scripts/deploy.py              # rebuild the data, build, publish
@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
-DIST = WEB / "dist"
+DIST = ROOT / "dist"
 
 
 def run(cmd, cwd=ROOT):
@@ -38,9 +38,9 @@ def main():
         run([sys.executable, "scripts/build_timeline.py"])
     if not (WEB / "public" / "timeline.json").exists():
         sys.exit("web/public/timeline.json is missing: run without --no-data (needs the dataset in data/).")
-    if not (WEB / "node_modules").exists():
-        run(["npm", "install"], cwd=WEB)
-    run(["npm", "run", "build"], cwd=WEB)
+    if not (ROOT / "node_modules").exists():
+        run(["npm", "install"])
+    run(["npm", "run", "build"])
 
     remote = output(["git", "remote", "get-url", "origin"])
     commit = output(["git", "rev-parse", "--short", "HEAD"])

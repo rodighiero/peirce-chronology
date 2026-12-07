@@ -1,8 +1,9 @@
 {
-  "name": "peirce-chronology-web",
+  "name": "peirce-chronology",
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "vite",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
