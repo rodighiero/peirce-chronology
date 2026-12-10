@@ -40,6 +40,7 @@ def unit_record(folder, split):
         "ms": meta["manuscript_id"],
         "title": meta["title"],
         "shelfmark": meta["shelfmark"],
+        "catalogue": meta["catalogue_ids"],
         "pages": meta["selected_source_page_count"],
         "split": split,
         "assigned": None if date["year_start"] is None else

@@ -118,6 +118,13 @@ function drawProbabilities(unit) {
     .attr("stroke", (d) => d.s.color).attr("stroke-width", 2);
 }
 
+// Enter opens the shown unit's record in Houghton Library's finding aid (Harvard's persistent link
+// for its first catalogue ID) in a new tab.
+function openRecord(unit) {
+  const id = unit?.catalogue?.[0];
+  if (id) window.open(`https://id.lib.harvard.edu/ead/c/${id}/catalog`, "_blank", "noopener");
+}
+
 function onSearch() {
   const q = query.trim().toLowerCase();
   if (!q) return clearFocus();
@@ -146,6 +153,7 @@ async function main() {
   document.addEventListener("keydown", (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "Escape") return clearFocus();
+    if (e.key === "Enter") return openRecord(shown);
     if (e.key === "Backspace") query = query.slice(0, -1);
     else if (e.key.length === 1 && (query || e.key !== " ")) query += e.key;
     else return;
