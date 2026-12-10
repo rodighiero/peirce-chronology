@@ -10,6 +10,8 @@ const detail = $("detail");
 const bookmarksEl = $("bookmarks");
 const reader = $("reader");
 const robinEl = $("robin");
+const robinList = $("robin-list");
+const titleInput = $("title-filter");
 
 let units = [];
 let pMax = 1; // the highest per-year probability MAD-P gives any unit
@@ -19,8 +21,13 @@ const FILTERS = [() => true, (u) => u.split === "undated", (u) => u.split !== "u
 let filter = 0;
 // Robin's classification: the categories picked in the Robin panel (none picked: all of them).
 let robinCats = [];
+let robinLabel = new Map(); // Robin code → category name
 const robinPicked = new Set();
-const shownBy = (u) => FILTERS[filter](u) && (!robinPicked.size || robinPicked.has(u.robin));
+// The title filter: units whose title contains the typed text (case and accents ignored).
+const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+let titleQuery = "";
+const titleMatch = (u) => !titleQuery || fold(u.title).includes(titleQuery);
+const shownBy = (u) => FILTERS[filter](u) && titleMatch(u) && (!robinPicked.size || robinPicked.has(u.robin));
 // Bookmarked unit ids (the key B toggles the shown unit), kept in the browser across visits.
 const BOOKMARKS_KEY = "peirce-chronology:bookmarks";
 const bookmarks = new Set(JSON.parse(localStorage.getItem(BOOKMARKS_KEY) ?? "[]"));
@@ -32,7 +39,7 @@ function render(anchor = null) {
   const bottom = window.innerHeight - head.getBoundingClientRect().top;
   document.querySelectorAll("[data-filter]").forEach((el) => el.classList.toggle("on", +el.dataset.filter === filter));
   drawRobin();
-  const opts = { units: units.filter(shownBy), anchor, locked: pinned != null, focused, bookmarks, bottom, onHover: showDetail, onClick: selectUnit };
+  const opts = { units: units.filter(shownBy), anchor, locked: pinned != null, focused, bookmarks, bottom, onHover: showDetail, onClick: togglePin };
   chart = renderRows(chartEl, opts);
 }
 
@@ -66,6 +73,7 @@ bookmarksEl.addEventListener("click", (e) => {
   // A unit the filters hide: drop the filter that hides it.
   if (!FILTERS[filter](unit)) filter = 0;
   if (robinPicked.size && !robinPicked.has(unit.robin)) robinPicked.clear();
+  if (!titleMatch(unit)) (titleInput.value = ""), (titleQuery = "");
   selectUnit(unit, true);
 });
 
@@ -108,6 +116,9 @@ function showDetail(unit) {
       <div class="d-fulltitle">${esc(unit.title)}</div>
       ${facts([
         ["Catalogue date", assigned],
+        ["Robin", unit.robin ? `${esc(unit.robin)} ${esc(robinLabel.get(unit.robin) ?? "")}` : none],
+        ["Box · reel", [unit.box, ...unit.reels].filter(Boolean).map(esc).join(" · ") || none],
+        ["Tokens", unit.tokens != null ? d3.format(",")(unit.tokens) : none],
       ])}
     </div>
     <div class="d-dates">${dates}</div>
@@ -151,7 +162,7 @@ function showTranscription(unit) {
   }, 120);
 }
 
-// Space pins the shown unit, or unpins it if it is the pinned one.
+// Space (or a click on a row) pins the unit, or unpins it if it is the pinned one.
 function togglePin(unit) {
   if (!unit) return;
   if (unit !== pinned) return selectUnit(unit);
@@ -166,8 +177,8 @@ function togglePin(unit) {
 // with its number of units under the 0/1/2 filter. Clicking a line adds it to the filter or removes it;
 // "All" clears it. The chart stays at the same moment in time, as with the 0/1/2 keys.
 function drawRobin() {
-  const count = d3.rollup(units.filter(FILTERS[filter]), (v) => v.length, (u) => u.robin);
-  robinEl.innerHTML = `<div class="d-kicker">Robin classification</div><ol>
+  const count = d3.rollup(units.filter((u) => FILTERS[filter](u) && titleMatch(u)), (v) => v.length, (u) => u.robin);
+  robinList.innerHTML = `<div class="d-kicker">Robin classification</div><ol>
     <li data-code="" class="${robinPicked.size ? "" : "on"}"><span>All</span><span class="r-n">${d3.sum(count.values())}</span></li>
     ${robinCats.map((c) => `<li data-code="${esc(c.code)}" class="${robinPicked.has(c.code) ? "on" : ""}">`
       + `<span><i>${esc(c.code)}</i>${esc(c.label)}</span><span class="r-n">${count.get(c.code) ?? 0}</span></li>`).join("")}</ol>`;
@@ -182,7 +193,21 @@ document.querySelector(".keys").addEventListener("click", (e) => {
   document.dispatchEvent(new KeyboardEvent("keydown", { key: kbd.dataset.key, shiftKey: "shift" in kbd.dataset, bubbles: true }));
 });
 
-robinEl.addEventListener("click", (e) => {
+// Typing in the title field filters as you type (after a short pause); Escape clears it.
+let titleTimer = null;
+titleInput.addEventListener("input", () => {
+  clearTimeout(titleTimer);
+  titleTimer = setTimeout(() => {
+    const q = fold(titleInput.value.trim());
+    if (q !== titleQuery) (titleQuery = q), render(shown);
+  }, 150);
+});
+titleInput.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") (titleInput.value = ""), titleInput.dispatchEvent(new Event("input")), titleInput.blur();
+  else if (e.key === "Enter") titleInput.blur();
+});
+
+robinList.addEventListener("click", (e) => {
   const li = e.target.closest("li");
   if (!li) return;
   const code = li.dataset.code;
@@ -205,7 +230,7 @@ function selectUnit(unit, jump = false) {
 function drawProbabilities(unit) {
   const el = $("prob");
   const w = (el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft)) || 320;
-  const h = 98; // the panel's 112 px minus the heading line
+  const h = 126; // the panel's 140 px minus the heading line
   const m = { top: 10, right: 6, bottom: 20, left: 30 };
   const model = unit.model;
   const data = model ? model.probs.map((p, i) => [model.first + i, p]) : [];
@@ -250,6 +275,7 @@ async function main() {
   const data = await fetch("./timeline.json").then((r) => r.json());
   pMax = d3.max(data.units, (u) => (u.model ? d3.max(u.model.probs) : 0)) || 1;
   robinCats = data.robin;
+  robinLabel = new Map(robinCats.map((c) => [c.code, c.label]));
   units = data.units.sort((a, b) => d3.ascending(msNumber(a.ms), msNumber(b.ms)));
   placeReader();
   render();
@@ -264,7 +290,7 @@ async function main() {
 
   // Enter opens the shown unit's Houghton record; B bookmarks it (or removes its bookmark); T opens or closes its transcription (Escape closes it); Space pins or unpins it; 0, 1, 2 filter the units (all, undated, dated).
   document.addEventListener("keydown", (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input")) return; // typing in the title field
     if (e.key === "Enter") openRecord(shown);
     else if (e.key === "b" || e.key === "B") toggleBookmark(shown);
     else if (e.key === "t" || e.key === "T") toggleReader();

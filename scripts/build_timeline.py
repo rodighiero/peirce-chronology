@@ -8,7 +8,7 @@ Also writes each unit's page transcriptions to web/public/transcriptions/<unit i
 (text only: the microfilm images are not published).
 Usage: python3 scripts/build_timeline.py [dataset_root]
 """
-import json, shutil, sys
+import csv, json, shutil, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,7 +55,7 @@ def robin_labels(dataset):
     return labels
 
 
-def unit_record(folder, split):
+def unit_record(folder, split, tokens=None):
     meta = read(folder / "transcriptions" / "unit_metadata.json")
     date = read(folder / "annotations" / "date.json")
     rec = {
@@ -67,6 +67,9 @@ def unit_record(folder, split):
         "pages": meta["selected_source_page_count"],
         "split": split,
         "robin": robin_code(meta),
+        "box": meta["folder"].get("container"),
+        "reels": sorted({r["reel"] for r in meta["representations"] if r.get("reel")}),
+        "tokens": tokens,
         "assigned": None if date["year_start"] is None else
             {"start": date["year_start"], "end": date["year_end"], "source": date["source"]},
         "dates": scholar_dates(meta),
@@ -99,7 +102,11 @@ def main():
     dataset = Path(sys.argv[1]) if len(sys.argv) > 1 else DATASET
     folders = [(f, split) for split in ("training", "undated")
                for f in sorted((dataset / split).iterdir()) if f.is_dir()]
-    units = [unit_record(f, split) for f, split in folders]
+    tokens = {}  # each unit's token count, from its split's index.csv
+    for split in ("training", "undated"):
+        with open(dataset / split / "index.csv", newline="", encoding="utf-8") as fh:
+            tokens.update({r["folder"]: int(r["tokens"]) for r in csv.DictReader(fh)})
+    units = [unit_record(f, split, tokens.get(f.name)) for f, split in folders]
     shutil.rmtree(TEXTS, ignore_errors=True)  # no stale units
     TEXTS.mkdir(parents=True)
     for (f, _), u in zip(folders, units):

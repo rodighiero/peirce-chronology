@@ -424,14 +424,22 @@ export function renderRows(chartEl, { units, anchor = null, locked = false, focu
     pointerY = lastPointerY = to;
     glide(to);
   });
-  svg.on("click", () => { if (hoverI != null) onClick(rows[hoverI]); });
+  // A click acts on the row under the pointer. While the view is locked the hover stays on the pinned row,
+  // so the click picks the row itself (the lens hasn't moved), and the pointer's position is kept for the redraw.
+  svg.on("click", (event) => {
+    const [, py] = d3.pointer(event, svg.node());
+    const i = locked ? pick(py) : hoverI;
+    if (i == null) return;
+    if (locked) pointerY = lastPointerY = py;
+    onClick(rows[i]);
+  });
 
   // The up and down arrows move the hovered row by one (with Shift, by ten); the lens slides along once
   // the row leaves its sticky middle. The next mouse move takes the hover back to the pointer (the lens
   // glides there if it is far).
   d3.select(window).on("keydown.rows", (event) => {
     const dir = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-    if (!dir || locked || hoverI == null || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!dir || locked || hoverI == null || event.target.closest?.("input") || event.metaKey || event.ctrlKey || event.altKey) return;
     event.preventDefault();
     if (glideTimer) { glideTimer.stop(); glideTimer = null; }
     const i = clamp(hoverI + dir * (event.shiftKey ? 10 : 1), 0, rows.length - 1);

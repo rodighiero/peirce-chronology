@@ -80,6 +80,12 @@ body {
   background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
 }
+.title-filter {
+  display: block; width: 100%; margin: 2px 0 8px; padding: 3px 6px;
+  font: inherit; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--axis); border-radius: 4px; outline: none;
+}
+.title-filter:focus { border-color: var(--text-secondary); }
 .robin-panel ol { margin: 2px 0 0; padding: 0; list-style: none; }
 .robin-panel li { display: flex; justify-content: space-between; gap: 8px; margin: 0 -5px; padding: 0 5px; border-radius: 3px; white-space: nowrap; cursor: pointer; }
 .robin-panel li:hover { background: rgba(11, 11, 11, 0.05); }
@@ -121,7 +127,7 @@ body {
    at a fixed height so hovering never shifts the chart. */
 .page-head { font-size: 11px; line-height: 1.35; }
 .detail {
-  height: 112px; overflow: hidden;
+  height: 140px; overflow: hidden;
   display: grid; grid-template-columns: minmax(220px, 1.4fr) minmax(200px, 1fr) minmax(220px, 1.2fr); gap: 24px;
 }
 .detail > * { min-width: 0; overflow: hidden; }

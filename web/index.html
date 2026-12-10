@@ -22,7 +22,11 @@
         <aside id="detail" class="detail" aria-live="polite"></aside>
       </header>
       <aside id="bookmarks" class="bookmarks-panel" data-hold hidden></aside>
-      <aside id="robin" class="robin-panel" data-hold></aside>
+      <aside id="robin" class="robin-panel" data-hold>
+        <label class="d-kicker" for="title-filter">Title</label>
+        <input id="title-filter" class="title-filter" type="search" placeholder="Filter by title" autocomplete="off" spellcheck="false" />
+        <div id="robin-list"></div>
+      </aside>
       <aside id="reader" class="reader" data-hold hidden></aside>
       <div id="chart" aria-label="Timeline of manuscript dates by dating system"></div>
     </main>
