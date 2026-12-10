@@ -48,17 +48,23 @@ const firstYear = (u) => d3.min(markYears(u));
 // The pointer's last position survives re-renders and the pointer leaving the window, so the lens and
 // the hovered row stay where they were. Before the pointer has moved, they start in the middle.
 let lastPointerY = null;
+// The lens's last focus, kept across re-renders of the same layout (its key), so pinning a row
+// (which redraws the chart) leaves the lens exactly where it was.
+let lastFocus = null;
 // The lens's glide back to the pointer (see renderRows), stopped when the chart is redrawn.
 let glideTimer = null;
-// After the arrow keys move the selection, the mouse moves it relative to where the keys left it (the
-// real pointer, hidden, is elsewhere), until the pointer leaves the window.
-let relative = false;
 const GLIDE_MS = 350;
 
 // One row per unit, years running left to right, drawn in a box that fills the window (no zoom or pan:
 // every row fits). Near the pointer a lens spreads the rows apart; hovered and selected rows are
 // redrawn on top in a highlight layer.
-export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onClick }) {
+// `anchor`, when given, is a unit to stay on (after the filter changes): its own row if it is still
+// drawn, otherwise the row whose average year is closest to its own.
+// `bookmarks` is a Set of unit ids, marked in the right margin; it may change between renders, after
+// which `refresh()` (returned) redraws the marks.
+// `locked`: the view stays still (a unit is pinned): the pointer and the arrow keys move neither the
+// hover nor the lens.
+export function renderRows(chartEl, { units, anchor = null, locked = false, focused, bookmarks = new Set(), bottom = 0, onHover, onClick }) {
   const rows = [...units]
     .sort((a, b) => d3.ascending(avgYear(a), avgYear(b))
       || d3.ascending(firstYear(a), firstYear(b))
@@ -146,6 +152,7 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
     .attr("y1", (v) => v).attr("y2", (v) => v).attr("x1", 0).attr("x2", width);
   const lensLabels = svg.append("g").attr("class", "lens-labels");
   const highlight = svg.append("g").attr("class", "highlight");
+  const bookmarkG = svg.append("g").attr("class", "bookmarks");
 
   // Lens state.
   let pointerY = clamp(lastPointerY ?? (TOP + BOTTOM) / 2, TOP, BOTTOM); // the pointer's last y
@@ -167,7 +174,8 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
     return { s0, s1, a0: s0 - za, a1: s1 + zb, v0, v1: v0 + 2 * inner };
   };
   let L = null;
-  const setFocus = (nf) => { f = nf; L = nf == null ? null : layout(nf); };
+  const layoutKey = `${rows.length} ${TOP} ${BOTTOM}`;
+  const setFocus = (nf) => { f = nf; L = nf == null ? null : layout(nf); lastFocus = { key: layoutKey, f: nf }; };
   // Piecewise-linear maps between unmagnified y and screen y.
   const lerp = (y, a, b, c, d) => (b === a ? c : c + (y - a) * (d - c) / (b - a));
   const lens = (sy) => {
@@ -283,7 +291,16 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
       .text((d) => (hl.has(d.i) ? "" : data[d.i].u.ms.replace("-", " ")));
   };
 
+  // A small ribbon in the right margin beside every bookmarked row, following the lens.
+  const BOOKMARK = "M-3,-4.5h6v9l-3,-2.5l-3,2.5z";
+  const drawBookmarks = () => {
+    const items = d3.range(rows.length).filter((i) => bookmarks.has(rows[i].id));
+    bookmarkG.selectAll("path").data(items, (i) => i).join("path").attr("d", BOOKMARK)
+      .attr("transform", (i) => `translate(${snap(width - MARGIN.right + 12)},${snap(screenY(i))})`);
+  };
+
   const drawHighlight = () => {
+    drawBookmarks();
     const items = focusedI.map((i) => ({ i, selected: true, hover: i === hoverI }));
     if (hoverI != null && !focused.has(data[hoverI].u.id)) items.push({ i: hoverI, selected: false, hover: true });
     const showLabels = focusedI.length <= HL.maxLabels;
@@ -320,8 +337,17 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
     svg.classed("hovering", hoverI != null && !focused.has(data[hoverI].u.id));
   };
 
-  // Draw once, with the lens on the pointer's last position.
-  setFocus(focusFor(pointerY));
+  // Draw once, with the lens where it was (same layout), on the anchor's row, or on the pointer's last position.
+  let anchorI = anchor && rows.length ? rows.indexOf(anchor) : -1;
+  if (anchor && rows.length && anchorI < 0) {
+    const y = avgYear(anchor);
+    anchorI = d3.minIndex(rows, (u) => Math.abs(avgYear(u) - y));
+  }
+  if (anchorI >= 0) {
+    setFocus(clamp(center(anchorI), fMin, Math.max(fMin, fMax)));
+    pointerY = lastPointerY = screenY(anchorI);
+  } else if (lastFocus?.key === layoutKey) setFocus(lastFocus.f);
+  else setFocus(focusFor(pointerY));
   draw();
 
   // The row under screen y (the nearest one in the top margin), or null when there are none.
@@ -370,9 +396,12 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
   // Listeners are named, so each re-render replaces the previous chart's.
   d3.select(window)
     .on("pointermove.rows", (event) => {
+      if (locked) return;
       let [, py] = d3.pointer(event, svg.node());
-      if (relative) py = clamp(pointerY + event.movementY, TOP, BOTTOM);
-      else if (py > BOTTOM + MARGIN.bottom) { away = true; return; }
+      // Over a floating panel (`data-hold`: bookmarks, transcription), as over the detail panel, the hover
+      // and the lens stay where they were.
+      if (event.target.closest?.("[data-hold]")) { away = true; return; }
+      if (py > BOTTOM + MARGIN.bottom) { away = true; return; }
       pointerY = lastPointerY = py;
       const back = away;
       away = false;
@@ -387,8 +416,7 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
   // (the lens glides there); leaving through a side keeps the current row.
   d3.select(document.documentElement).on("pointerleave.rows", (event) => {
     away = true;
-    relative = false;
-    if (!rows.length) return;
+    if (!rows.length || locked) return;
     const { clientX: cx, clientY: cy } = event;
     const edge = Math.min(cy, height - cy, cx, width - cx);
     const to = edge === cy ? TOP : edge === height - cy ? BOTTOM : null;
@@ -398,12 +426,12 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
   });
   svg.on("click", () => { if (hoverI != null) onClick(rows[hoverI]); });
 
-  // The up and down arrows move the hovered row by one (with Shift, by ten). The pointer can't be moved
-  // from a page, but it is hidden anyway: its position moves to the new row, and the lens slides along
-  // once the row leaves its sticky middle. The mouse then carries on from there (see `relative`).
+  // The up and down arrows move the hovered row by one (with Shift, by ten); the lens slides along once
+  // the row leaves its sticky middle. The next mouse move takes the hover back to the pointer (the lens
+  // glides there if it is far).
   d3.select(window).on("keydown.rows", (event) => {
     const dir = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-    if (!dir || hoverI == null || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!dir || locked || hoverI == null || event.metaKey || event.ctrlKey || event.altKey) return;
     event.preventDefault();
     if (glideTimer) { glideTimer.stop(); glideTimer = null; }
     const i = clamp(hoverI + dir * (event.shiftKey ? 10 : 1), 0, rows.length - 1);
@@ -416,8 +444,7 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
       }
     }
     pointerY = lastPointerY = screenY(i);
-    away = false;
-    relative = true;
+    away = true;
     hoverI = i;
     drawHighlight();
     onHover(rows[i]);
@@ -425,4 +452,5 @@ export function renderRows(chartEl, { units, focused, bottom = 0, onHover, onCli
 
   // Hover the row under the pointer's last position (or the middle one).
   follow();
+  return { refresh: drawHighlight };
 }

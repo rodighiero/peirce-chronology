@@ -4,14 +4,17 @@
 Scholarly dates (Irvine, Kloesel, Houghton catalogue) come from the parsed
 assertions in transcriptions/unit_metadata.json; the Logic Notebook date from
 annotations/date.json; the MAD-P prediction from prediction.json (undated only).
+Also writes each unit's page transcriptions to web/public/transcriptions/<unit id>.json
+(text only: the microfilm images are not published).
 Usage: python3 scripts/build_timeline.py [dataset_root]
 """
-import json, sys
+import json, shutil, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATASET = ROOT / "data" / "extracted" / "dating-peirce" / "dating-peirce"
 OUT = ROOT / "web" / "public" / "timeline.json"
+TEXTS = ROOT / "web" / "public" / "transcriptions"
 SCHOLARS = {"Irvine": "irvine", "Kloesel": "kloesel", "Houghton catalogue": "houghton"}
 LOGIC_NOTEBOOK = "Logic Notebook transcription mapping"
 
@@ -32,6 +35,26 @@ def scholar_dates(meta):
     return dates
 
 
+def robin_code(meta):
+    """Robin's classification as a code, e.g. "I.D" for "I. Manuscripts" / "D. Logic"."""
+    c = meta.get("category") or {}
+    if not c.get("level_1") or not c.get("level_2"):
+        return None
+    return f'{c["level_1"].split(".")[0]}.{c["level_2"].split(".")[0]}'
+
+
+def robin_labels(dataset):
+    """Each Robin code's label (the level-2 name; correspondence gets its own)."""
+    labels = {}
+    for f in dataset.glob("*/*/transcriptions/unit_metadata.json"):
+        c = read(f).get("category") or {}
+        code = robin_code(read(f))
+        if code and code not in labels:
+            name = c["level_2"].split(". ", 1)[1]
+            labels[code] = "Correspondence" if c["level_1"].startswith("II.") else name
+    return labels
+
+
 def unit_record(folder, split):
     meta = read(folder / "transcriptions" / "unit_metadata.json")
     date = read(folder / "annotations" / "date.json")
@@ -43,6 +66,7 @@ def unit_record(folder, split):
         "catalogue": meta["catalogue_ids"],
         "pages": meta["selected_source_page_count"],
         "split": split,
+        "robin": robin_code(meta),
         "assigned": None if date["year_start"] is None else
             {"start": date["year_start"], "end": date["year_end"], "source": date["source"]},
         "dates": scholar_dates(meta),
@@ -63,13 +87,27 @@ def unit_record(folder, split):
     return rec
 
 
+def write_transcription(folder, unit_id):
+    """The unit's pages in order, as [page id, text] pairs (e.g. ["R-1:0007", "..."])."""
+    pages = [read(f) for f in sorted((folder / "transcriptions").glob("[0-9]*__*.json"))]
+    (TEXTS / f"{unit_id}.json").write_text(
+        json.dumps([[p["id"], p["text"]] for p in pages], ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8")
+
+
 def main():
     dataset = Path(sys.argv[1]) if len(sys.argv) > 1 else DATASET
-    units = [unit_record(f, split)
-             for split in ("training", "undated")
-             for f in sorted((dataset / split).iterdir()) if f.is_dir()]
+    folders = [(f, split) for split in ("training", "undated")
+               for f in sorted((dataset / split).iterdir()) if f.is_dir()]
+    units = [unit_record(f, split) for f, split in folders]
+    shutil.rmtree(TEXTS, ignore_errors=True)  # no stale units
+    TEXTS.mkdir(parents=True)
+    for (f, _), u in zip(folders, units):
+        write_transcription(f, u["id"])
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({"units": units}, ensure_ascii=False, separators=(",", ":")),
+    labels = robin_labels(dataset)
+    robin = [{"code": k, "label": labels[k]} for k in sorted(labels, key=lambda k: (len(k.split(".")[0]), k))]
+    OUT.write_text(json.dumps({"robin": robin, "units": units}, ensure_ascii=False, separators=(",", ":")),
                    encoding="utf-8")
     counts = {k: sum(k in u["dates"] for u in units) for k in (*SCHOLARS.values(), "logic")}
     counts["model"] = sum("model" in u for u in units)

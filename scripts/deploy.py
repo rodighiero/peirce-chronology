@@ -1,8 +1,8 @@
 """Publish the timeline page on GitHub Pages.
 
 Rebuilds web/public/timeline.json from the local dataset, builds the static site, and force-pushes
-dist/ to the gh-pages branch, which GitHub Pages serves. Only the site is published (the page and
-its small timeline.json), never the dataset itself.
+dist/ to the gh-pages branch, which GitHub Pages serves. Only the site is published (the page, its
+timeline.json, and the page transcriptions as text), never the rest of the dataset (no microfilm images).
 
     python3 scripts/deploy.py              # rebuild the data, build, publish
     python3 scripts/deploy.py --no-data    # reuse the existing timeline.json

@@ -8,8 +8,22 @@
   <body>
     <main class="viz-root">
       <header id="page-head" class="page-head">
+        <ul class="keys" aria-label="Keyboard (each key can also be clicked)" data-hold>
+          <li><kbd data-key="ArrowUp">↑</kbd><kbd data-key="ArrowDown">↓</kbd> step</li>
+          <li><kbd>⇧</kbd>+<kbd data-key="ArrowUp" data-shift>↑</kbd><kbd data-key="ArrowDown" data-shift>↓</kbd> step by ten</li>
+          <li><kbd data-key="0" data-filter="0">0</kbd> all</li>
+          <li><kbd data-key="1" data-filter="1">1</kbd> undated</li>
+          <li><kbd data-key="2" data-filter="2">2</kbd> dated</li>
+          <li><kbd data-key=" ">Space</kbd> select</li>
+          <li><kbd data-key="b">B</kbd> bookmark</li>
+          <li><kbd data-key="t">T</kbd> transcription</li>
+          <li><kbd data-key="Enter">↵</kbd> open in Houghton catalogue</li>
+        </ul>
         <aside id="detail" class="detail" aria-live="polite"></aside>
       </header>
+      <aside id="bookmarks" class="bookmarks-panel" data-hold hidden></aside>
+      <aside id="robin" class="robin-panel" data-hold></aside>
+      <aside id="reader" class="reader" data-hold hidden></aside>
       <div id="chart" aria-label="Timeline of manuscript dates by dating system"></div>
     </main>
     <script type="module" src="/src/main.js"></script>
