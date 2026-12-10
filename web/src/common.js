@@ -10,7 +10,7 @@ export const SYSTEMS = [
   { key: "kloesel", label: "Kloesel", short: "Kloesel", color: "var(--kloesel)" },
   { key: "houghton", label: "Houghton catalogue", short: "Houghton", color: "var(--houghton)" },
   { key: "logic", label: "Logic Notebook (MS 339)", short: "Logic Notebook", color: "var(--logic)" },
-  { key: "model", label: "MAD-P (Lorenzo's model)", short: "MAD-P", color: "var(--model)" },
+  { key: "model", label: "MAD-P", short: "MAD-P", color: "var(--model)" },
 ];
 
 export const fmtRange = ([a, b]) => (a === b ? `${a}` : `${a}–${b}`);
