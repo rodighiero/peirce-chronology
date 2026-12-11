@@ -8,8 +8,8 @@ const HAIR = 1 / DPR;
 const snap = (v) => Math.round(v * DPR) / DPR;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // Space around the rows and years; the decade lines still run the full height of the window.
-// Top leaves room for the decade labels, left for the MS labels; bottom is above the floating panel
-// (passed in as `bottom`).
+// Top leaves room for the decade labels, left for the MS labels; `bottom` and `right` (optional) reserve
+// room below and right of the years (the key line, the side column: the lens still runs under the column).
 const MARGIN = { top: 48, bottom: 32, left: 96, right: 64 };
 
 // Overview marks are sized for the eye, not the pixel grid: they fill their row (up to 3 px)
@@ -64,7 +64,7 @@ const GLIDE_MS = 350;
 // which `refresh()` (returned) redraws the marks.
 // `locked`: the view stays still (a unit is pinned): the pointer and the arrow keys move neither the
 // hover nor the lens.
-export function renderRows(chartEl, { units, anchor = null, locked = false, focused, bookmarks = new Set(), bottom = 0, onHover, onClick }) {
+export function renderRows(chartEl, { units, anchor = null, locked = false, focused, bookmarks = new Set(), bottom = 0, right = 0, onHover, onClick }) {
   const rows = [...units]
     .sort((a, b) => d3.ascending(avgYear(a), avgYear(b))
       || d3.ascending(firstYear(a), firstYear(b))
@@ -88,7 +88,8 @@ export function renderRows(chartEl, { units, anchor = null, locked = false, focu
   const inner = lensH / 2;
   const extra = 2 * (inner - src);
   const zone = extra * LENS_SPREAD;
-  const x = d3.scaleBand(years, [MARGIN.left, width - MARGIN.right]).paddingInner(0.1);
+  const xEnd = width - right - MARGIN.right; // where the years end
+  const x = d3.scaleBand(years, [MARGIN.left, xEnd]).paddingInner(0.1);
   const slot = x.bandwidth() / SYSTEMS.length;
   // Each system has its own sub-slot inside the year band, so same-year marks sit side by side.
   // The model's year sits in the middle of the band.
@@ -296,7 +297,7 @@ export function renderRows(chartEl, { units, anchor = null, locked = false, focu
   const drawBookmarks = () => {
     const items = d3.range(rows.length).filter((i) => bookmarks.has(rows[i].id));
     bookmarkG.selectAll("path").data(items, (i) => i).join("path").attr("d", BOOKMARK)
-      .attr("transform", (i) => `translate(${snap(width - MARGIN.right + 12)},${snap(screenY(i))})`);
+      .attr("transform", (i) => `translate(${snap(xEnd + 12)},${snap(screenY(i))})`);
   };
 
   const drawHighlight = () => {

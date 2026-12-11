@@ -5,23 +5,22 @@ import { renderRows } from "./rows.js";
 
 const $ = (id) => document.getElementById(id);
 const chartEl = $("chart");
-const head = $("page-head");
-const detail = $("detail");
+const detail = $("detail"); // the unit
+const dating = $("dating"); // its dates and MAD-P's distribution
 const bookmarksEl = $("bookmarks");
 const reader = $("reader");
-const robinEl = $("robin");
+const keysEl = $("keys");
 const robinList = $("robin-list");
 const titleInput = $("title-filter");
 
 let units = [];
 let pMax = 1; // the highest per-year probability MAD-P gives any unit
 let focused = new Set();
-// Which units the chart shows: 0 all, 1 undated only, 2 dated only (the keys 0, 1, 2).
-const FILTERS = [() => true, (u) => u.split === "undated", (u) => u.split !== "undated"];
+// Which units the chart shows: 0 all, 1 dated only, 2 undated only (the Units panel's buttons).
+const FILTERS = [() => true, (u) => u.split !== "undated", (u) => u.split === "undated"];
 let filter = 0;
 // Robin's classification: the categories picked in the Robin panel (none picked: all of them).
 let robinCats = [];
-let robinLabel = new Map(); // Robin code → category name
 const robinPicked = new Set();
 // The title filter: units whose title contains the typed text (case and accents ignored).
 const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -35,11 +34,13 @@ let chart = null;
 
 // While a unit is pinned the view is locked where it is (see `locked` in rows.js).
 function render(anchor = null) {
-  // The chart fills the window; its years end above the floating panel at the bottom.
-  const bottom = window.innerHeight - head.getBoundingClientRect().top;
   document.querySelectorAll("[data-filter]").forEach((el) => el.classList.toggle("on", +el.dataset.filter === filter));
   drawRobin();
-  const opts = { units: units.filter(shownBy), anchor, locked: pinned != null, focused, bookmarks, bottom, onHover: showDetail, onClick: togglePin };
+  // The chart's rows end above the key line at its foot.
+  const bottom = window.innerHeight - keysEl.getBoundingClientRect().top;
+  // The chart spans the whole window (the lens runs under the side column); its years end left of the column.
+  const right = window.innerWidth - $("side").getBoundingClientRect().left + 12;
+  const opts = { units: units.filter(shownBy), anchor, locked: pinned != null, focused, bookmarks, bottom, right, onHover: showDetail, onClick: togglePin };
   chart = renderRows(chartEl, opts);
 }
 
@@ -63,7 +64,7 @@ function drawBookmarks() {
   const list = units.filter((u) => bookmarks.has(u.id))
     .sort((a, b) => d3.ascending(unitYear(a), unitYear(b)) || d3.ascending(msNumber(a.ms), msNumber(b.ms)));
   bookmarksEl.hidden = !list.length;
-  bookmarksEl.innerHTML = `<div class="d-kicker">Bookmarks · ${list.length}</div><ol>${list.map((u) =>
+  bookmarksEl.innerHTML = `<div class="p-title">Bookmarks</div><ol>${list.map((u) =>
     `<li data-id="${esc(u.id)}" class="${u === shown ? "on" : ""}"><b>${esc(u.ms.replace("-", " "))}</b>`
     + `<span class="bm-title">${esc(u.title)}</span><span class="bm-date">${unitDate(u)}</span></li>`).join("")}</ol>`;
 }
@@ -87,42 +88,66 @@ const swatch = (s) => `<span class="swatch" style="background:${s.color}"></span
 const HUMAN = SYSTEMS.filter((s) => s.key !== "model");
 
 // A label/value list, one fact per line.
-const facts = (rows) => `<dl>${rows.map(([dt, dd, cls = ""]) => `<dt>${dt}</dt><dd class="${cls}">${dd}</dd>`).join("")}</dl>`;
+// Each value also shows whole on hover (its text as a tooltip), since long ones end in an ellipsis.
+const facts = (rows) => `<dl>${rows.map(([dt, dd, cls = ""]) => {
+  const tip = dd === none ? "" : dd.replace(/<[^>]*>/g, "");
+  return `<dt class="${cls}">${dt}</dt><dd class="${cls}"${tip ? ` title="${tip}"` : ""}>${dd}</dd>`;
+}).join("")}</dl>`;
 const none = '<span class="hint">—</span>';
+// A pushpin, beside the Unit panel's title while the shown unit is pinned.
+const PIN_ICON = `<svg class="d-pin-icon" viewBox="0 0 16 16" width="12" height="12" role="img" aria-label="Pinned"><title>Pinned</title>
+  <path fill="currentColor" d="M10.2 1.3a1 1 0 0 1 1.4 0l3.1 3.1a1 1 0 0 1 0 1.4l-.7.7a1 1 0 0 1-1.1.2l-2.3 2.3.3 2.6a1 1 0 0 1-.3.8l-.7.7a.5.5 0 0 1-.7 0L6.4 10.3l-3.7 3.7a.5.5 0 0 1-.7-.7l3.7-3.7-2.8-2.8a.5.5 0 0 1 0-.7l.7-.7a1 1 0 0 1 .8-.3l2.6.3 2.3-2.3a1 1 0 0 1 .2-1.1z"/></svg>`;
 
 // The panel keeps the same lines in the same places for every unit,
 // so moving across the chart only changes values, never the layout.
 function showDetail(unit) {
   if (unit === shown) return;
   shown = unit;
+  // Space's and B's labels: what they do to the shown unit (pin or unpin, bookmark or unbookmark).
+  document.querySelectorAll("[data-pin]").forEach((el) => el.classList.toggle("on", +el.dataset.pin === +(unit === pinned)));
+  document.querySelectorAll("[data-mark]").forEach((el) => el.classList.toggle("on", +el.dataset.mark === +bookmarks.has(unit.id)));
   if (!reader.hidden) showTranscription(unit);
   for (const li of bookmarksEl.querySelectorAll("li")) li.classList.toggle("on", li.dataset.id === unit.id);
   const m = unit.model;
-  // The middle zone mirrors the left one: a small heading, the model's year large in red, its
-  // probability and 80% interval on the line below, then one line per catalogue. Its swatches are the legend.
-  const dates = `<div class="d-kicker">Estimate</div>
-    <div class="d-ms d-year">${m ? m.year : "—"}</div>
-    <div class="d-estimate">${m ? `${pct(m.probability)} likely · 80% within ${fmtRange(m.range)}` : ""}</div>
-    ${facts(HUMAN.map((s) => {
-      const v = describe(unit, s.key);
-      return [`${swatch(s)}${s.short}`, v ? esc(v) : none];
-    }))}`;
-  const status = (unit === pinned ? '<span class="d-pin">Pinned</span>' : "")
+  // Two columns: MAD-P (its year in bold red, its probability, and the years it found written in the
+  // manuscript: a dateline, the prose; the chart below shows the spread), and the catalogues. The swatches
+  // are the legend.
+  const model = SYSTEMS.find((s) => s.key === "model");
+  const blank = '<span class="swatch"></span>';
+  const dates = `<div class="d-cols">${facts([
+    [`${swatch(model)}${model.short}`, m ? `<span class="d-model">${m.year}</span>` : none],
+    [`${blank}Probability`, m ? pct(m.probability) : none],
+    [`${blank}Dateline`, m?.written.dateline.length ? m.written.dateline.join(", ") : none],
+    [`${blank}In text`, m?.written.prose.length ? m.written.prose.join(", ") : none],
+  ])}${facts(HUMAN.map((s) => {
+    const v = describe(unit, s.key);
+    return [`${swatch(s)}${s.short}`, v ? esc(v) : none];
+  }))}</div>`;
+  const status = (unit === pinned ? PIN_ICON : "")
     + (bookmarks.has(unit.id) ? '<span class="d-pin">Bookmarked</span>' : "");
-  const assigned = unit.assigned ? `${fmtRange([unit.assigned.start, unit.assigned.end])} (${esc(unit.assigned.source)})` : none;
-  detail.innerHTML = `<div class="d-id">
-      <div class="d-kicker">${status}${esc(unit.shelfmark)} · ${unit.pages} page${unit.pages === 1 ? "" : "s"}</div>
-      <div class="d-ms">${esc(unit.ms.replace("-", " "))}</div>
-      <div class="d-fulltitle">${esc(unit.title)}</div>
-      ${facts([
-        ["Catalogue date", assigned],
-        ["Robin", unit.robin ? `${esc(unit.robin)} ${esc(robinLabel.get(unit.robin) ?? "")}` : none],
-        ["Box · reel", [unit.box, ...unit.reels].filter(Boolean).map(esc).join(" · ") || none],
-        ["Tokens", unit.tokens != null ? d3.format(",")(unit.tokens) : none],
-      ])}
-    </div>
-    <div class="d-dates">${dates}</div>
-    <div class="d-third"><div class="d-kicker">Distribution</div><div id="prob"></div></div>`;
+  // The title first, then two columns: Houghton's finding aid in its order (the subseries, i.e.
+  // Robin's classification, the container and the item number, Houghton's "(958)" for Robin's MS 958), and
+  // the extent with what the dataset adds (microfilm reels, words transcribed). The repository, collection
+  // and call number, the same for every unit, head the column.
+  const cat = robinCats.find((c) => c.code === unit.robin);
+  const item = unit.shelfmark.match(/\(([^)]+)\)\s*$/)?.[1] ?? unit.ms.replace("MS-", "");
+  detail.innerHTML = `<div class="p-title">Unit${status}</div><div class="d-id">
+      ${facts([["Title", esc(unit.title), "d-wrap"]])}
+      <div class="d-cols">
+        ${facts([
+          ["Subseries", cat ? esc(cat.subseries) : none],
+          ["Container", unit.box ? esc(unit.box) : none],
+          ["Item", `(${esc(item)})`],
+        ])}
+        ${facts([
+          ["Pages", d3.format(",")(unit.pages)],
+          ["Words", unit.words != null ? d3.format(",")(unit.words) : none],
+          ["Microfilm", unit.reels.length ? unit.reels.map(esc).join(" · ") : none],
+        ])}
+      </div>
+    </div>`;
+  dating.innerHTML = `<div class="p-title">Dating</div><div class="d-dates">${dates}</div>
+    <div class="d-third"><div id="prob"></div></div>`;
   drawProbabilities(unit);
 }
 
@@ -130,21 +155,19 @@ function showDetail(unit) {
 // following the shown unit while it is open. Each unit's pages are one file, fetched when first needed.
 const texts = new Map();
 let readerTimer = null;
-function placeReader() {
-  // From under the decade labels (the Robin panel: from its foot) to just above the key line over the detail panel.
-  reader.style.bottom = robinEl.style.bottom = `${window.innerHeight - head.getBoundingClientRect().top + 32}px`;
-}
+// The transcription pane's top lines up with the Unit panel's.
+const placeReader = () => (reader.style.top = `${detail.getBoundingClientRect().top}px`);
 function toggleReader(open = reader.hidden) {
   reader.hidden = !open;
   document.body.classList.toggle("reading", open);
+  document.querySelectorAll("[data-read]").forEach((el) => el.classList.toggle("on", +el.dataset.read === +open));
   if (open) (placeReader(), (reader.dataset.unit = ""), showTranscription(shown));
 }
 function showTranscription(unit) {
   if (!unit || reader.dataset.unit === unit.id) return;
   reader.dataset.unit = unit.id;
-  reader.innerHTML = `<div class="d-kicker">Transcription · ${unit.pages} page${unit.pages === 1 ? "" : "s"}</div>
-    <div class="r-head"><b>${esc(unit.ms.replace("-", " "))}</b> ${esc(unit.title)}</div><div class="r-pages hint">…</div>`;
-  reader.scrollTop = 0;
+  reader.innerHTML = `<div class="p-title">Transcription · ${unit.pages} page${unit.pages === 1 ? "" : "s"}</div>
+    <div class="r-body"><div class="r-pages hint">…</div></div>`;
   // Hovering across the chart changes the unit quickly: wait until it settles.
   clearTimeout(readerTimer);
   readerTimer = setTimeout(async () => {
@@ -156,8 +179,8 @@ function showTranscription(unit) {
     if (reader.dataset.unit !== unit.id) return;
     const el = reader.querySelector(".r-pages");
     el.classList.remove("hint");
-    el.innerHTML = pages ? pages.map(([id, text]) =>
-      `<section><div class="r-page">${esc(id.replace(":", " · "))}</div><p>${esc(text)}</p></section>`).join("")
+    el.innerHTML = pages ? pages.map(([, text]) =>
+      `<section><p>${esc(text)}</p></section>`).join("")
       : '<span class="hint">No transcription found.</span>';
   }, 120);
 }
@@ -174,8 +197,8 @@ function togglePin(unit) {
 }
 
 // The Robin panel (bottom left, where the chart is empty: early years sit high): one line per category
-// with its number of units under the 0/1/2 filter. Clicking a line adds it to the filter or removes it;
-// "All" clears it. The chart stays at the same moment in time, as with the 0/1/2 keys.
+// with its number of units under the Units filter. Clicking a line adds it to the filter or removes it;
+// "All" clears it. The chart stays at the same moment in time, as with the Units panel.
 function drawRobin() {
   const count = d3.rollup(units.filter((u) => FILTERS[filter](u) && titleMatch(u)), (v) => v.length, (u) => u.robin);
   robinList.innerHTML = `<div class="d-kicker">Robin classification</div><ol>
@@ -185,7 +208,7 @@ function drawRobin() {
 }
 // The key line's keys can be clicked: a click on a key, or on the label of a line with one key, sends
 // that key press (with Shift for "step by ten"), so it does exactly what typing it does.
-document.querySelector(".keys").addEventListener("click", (e) => {
+keysEl.addEventListener("click", (e) => {
   const li = e.target.closest("li");
   const one = li?.querySelectorAll("kbd[data-key]");
   const kbd = e.target.closest("kbd[data-key]") ?? (one?.length === 1 ? one[0] : null);
@@ -205,6 +228,12 @@ titleInput.addEventListener("input", () => {
 titleInput.addEventListener("keydown", (e) => {
   if (e.key === "Escape") (titleInput.value = ""), titleInput.dispatchEvent(new Event("input")), titleInput.blur();
   else if (e.key === "Enter") titleInput.blur();
+});
+
+// The Units panel: all, dated or undated units, keeping the same moment in time.
+$("split").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-filter]");
+  if (b && +b.dataset.filter !== filter) (filter = +b.dataset.filter), render(shown);
 });
 
 robinList.addEventListener("click", (e) => {
@@ -230,8 +259,8 @@ function selectUnit(unit, jump = false) {
 function drawProbabilities(unit) {
   const el = $("prob");
   const w = (el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft)) || 320;
-  const h = 126; // the panel's 140 px minus the heading line
-  const m = { top: 10, right: 6, bottom: 20, left: 30 };
+  const h = 72; // compact: a 44 px plot over the year axis
+  const m = { top: 8, right: 6, bottom: 20, left: 30 };
   const model = unit.model;
   const data = model ? model.probs.map((p, i) => [model.first + i, p]) : [];
   const x = d3.scaleLinear([FIRST_YEAR, LAST_YEAR], [m.left, w - m.right]);
@@ -248,7 +277,7 @@ function drawProbabilities(unit) {
   svg.append("g").attr("class", "axis").attr("transform", `translate(0,${h - m.bottom})`)
     .call(d3.axisBottom(x).tickFormat(d3.format("d")).ticks(w < 260 ? 4 : 8).tickSizeOuter(0));
   svg.append("g").attr("class", "axis").attr("transform", `translate(${m.left},0)`)
-    .call(d3.axisLeft(y).ticks(3).tickFormat(d3.format(".0%")).tickSizeOuter(0));
+    .call(d3.axisLeft(y).ticks(2).tickFormat(d3.format(".0%")).tickSizeOuter(0));
   // Catalogue dates: a vertical colored line across the plot at each dated year; a range gets a line
   // at each end and a faint fill between. Drawn under the axes, over the model's curve.
   const spans = HUMAN.flatMap((s) => (unit.dates[s.key] ?? []).map(([a, b]) => ({ s, a, b })));
@@ -264,7 +293,7 @@ function drawProbabilities(unit) {
     .attr("stroke", (d) => d.s.color).attr("stroke-width", 2);
 }
 
-// Enter opens the shown unit's record in Houghton Library's finding aid (Harvard's persistent link
+// H opens the shown unit's record in Houghton Library's finding aid (Harvard's persistent link
 // for its first catalogue ID) in a new tab.
 function openRecord(unit) {
   const id = unit?.catalogue?.[0];
@@ -275,28 +304,24 @@ async function main() {
   const data = await fetch("./timeline.json").then((r) => r.json());
   pMax = d3.max(data.units, (u) => (u.model ? d3.max(u.model.probs) : 0)) || 1;
   robinCats = data.robin;
-  robinLabel = new Map(robinCats.map((c) => [c.code, c.label]));
   units = data.units.sort((a, b) => d3.ascending(msNumber(a.ms), msNumber(b.ms)));
-  placeReader();
   render();
   drawBookmarks();
 
-  // Redraw when the window or the header's height changes.
-  const size = () => `${chartEl.clientWidth}x${chartEl.clientHeight}x${head.offsetHeight}`;
+  // Redraw when the chart's size changes.
+  const size = () => `${chartEl.clientWidth}x${chartEl.clientHeight}x${keysEl.offsetHeight}`;
   let lastSize = size();
-  const onResize = () => { if (size() !== lastSize) (lastSize = size()), render(), placeReader(); };
-  new ResizeObserver(onResize).observe(chartEl);
-  new ResizeObserver(onResize).observe(head);
+  new ResizeObserver(() => { if (size() !== lastSize) (lastSize = size()), render(), placeReader(); }).observe(chartEl);
+  new ResizeObserver(() => { if (size() !== lastSize) (lastSize = size()), render(); }).observe(keysEl);
 
-  // Enter opens the shown unit's Houghton record; B bookmarks it (or removes its bookmark); T opens or closes its transcription (Escape closes it); Space pins or unpins it; 0, 1, 2 filter the units (all, undated, dated).
+  // H opens the shown unit's Houghton record; B bookmarks it (or removes its bookmark); T opens or closes its transcription (Escape closes it); Space pins or unpins it; the Units panel picks all, dated or undated units.
   document.addEventListener("keydown", (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input")) return; // typing in the title field
-    if (e.key === "Enter") openRecord(shown);
+    if (e.key === "h" || e.key === "H") openRecord(shown);
     else if (e.key === "b" || e.key === "B") toggleBookmark(shown);
     else if (e.key === "t" || e.key === "T") toggleReader();
     else if (e.key === " ") togglePin(shown);
     else if (e.key === "Escape" && !reader.hidden) toggleReader(false);
-    else if (e.key in FILTERS && +e.key !== filter) (filter = +e.key), render(shown); // stay at the same moment in time
     else return;
     e.preventDefault();
   });

@@ -8,7 +8,7 @@ Also writes each unit's page transcriptions to web/public/transcriptions/<unit i
 (text only: the microfilm images are not published).
 Usage: python3 scripts/build_timeline.py [dataset_root]
 """
-import csv, json, shutil, sys
+import json, shutil, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,18 +44,20 @@ def robin_code(meta):
 
 
 def robin_labels(dataset):
-    """Each Robin code's label (the level-2 name; correspondence gets its own)."""
+    """Each Robin code's label (the level-2 name; correspondence gets its own), and its place in Houghton's
+    finding aid: the series and subseries (e.g. "I. Manuscripts", "E. Metaphysics")."""
     labels = {}
     for f in dataset.glob("*/*/transcriptions/unit_metadata.json"):
         c = read(f).get("category") or {}
         code = robin_code(read(f))
         if code and code not in labels:
             name = c["level_2"].split(". ", 1)[1]
-            labels[code] = "Correspondence" if c["level_1"].startswith("II.") else name
+            labels[code] = {"label": "Correspondence" if c["level_1"].startswith("II.") else name,
+                            "series": c["level_1"], "subseries": c["level_2"]}
     return labels
 
 
-def unit_record(folder, split, tokens=None):
+def unit_record(folder, split):
     meta = read(folder / "transcriptions" / "unit_metadata.json")
     date = read(folder / "annotations" / "date.json")
     rec = {
@@ -69,7 +71,7 @@ def unit_record(folder, split, tokens=None):
         "robin": robin_code(meta),
         "box": meta["folder"].get("container"),
         "reels": sorted({r["reel"] for r in meta["representations"] if r.get("reel")}),
-        "tokens": tokens,
+        "words": None,  # filled in by write_transcription
         "assigned": None if date["year_start"] is None else
             {"start": date["year_start"], "end": date["year_end"], "source": date["source"]},
         "dates": scholar_dates(meta),
@@ -86,34 +88,34 @@ def unit_record(folder, split, tokens=None):
             "range": p["plausible_range"],
             "first": int(min(probs)),
             "probs": [probs[y] for y in sorted(probs, key=int)],
+            # Years MAD-P found written in the manuscript: in a dateline, and in the prose.
+            "written": {k: sorted(set(v)) for k, v in p["inputs"]["written_years"].items()},
         }
     return rec
 
 
 def write_transcription(folder, unit_id):
-    """The unit's pages in order, as [page id, text] pairs (e.g. ["R-1:0007", "..."])."""
+    """The unit's pages in order, as [page id, text] pairs (e.g. ["R-1:0007", "..."]). Returns its
+    number of words (runs of non-space characters)."""
     pages = [read(f) for f in sorted((folder / "transcriptions").glob("[0-9]*__*.json"))]
     (TEXTS / f"{unit_id}.json").write_text(
         json.dumps([[p["id"], p["text"]] for p in pages], ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8")
+    return sum(len((p["text"] or "").split()) for p in pages)
 
 
 def main():
     dataset = Path(sys.argv[1]) if len(sys.argv) > 1 else DATASET
     folders = [(f, split) for split in ("training", "undated")
                for f in sorted((dataset / split).iterdir()) if f.is_dir()]
-    tokens = {}  # each unit's token count, from its split's index.csv
-    for split in ("training", "undated"):
-        with open(dataset / split / "index.csv", newline="", encoding="utf-8") as fh:
-            tokens.update({r["folder"]: int(r["tokens"]) for r in csv.DictReader(fh)})
-    units = [unit_record(f, split, tokens.get(f.name)) for f, split in folders]
+    units = [unit_record(f, split) for f, split in folders]
     shutil.rmtree(TEXTS, ignore_errors=True)  # no stale units
     TEXTS.mkdir(parents=True)
     for (f, _), u in zip(folders, units):
-        write_transcription(f, u["id"])
+        u["words"] = write_transcription(f, u["id"])
     OUT.parent.mkdir(parents=True, exist_ok=True)
     labels = robin_labels(dataset)
-    robin = [{"code": k, "label": labels[k]} for k in sorted(labels, key=lambda k: (len(k.split(".")[0]), k))]
+    robin = [{"code": k, **labels[k]} for k in sorted(labels, key=lambda k: (len(k.split(".")[0]), k))]
     OUT.write_text(json.dumps({"robin": robin, "units": units}, ensure_ascii=False, separators=(",", ":")),
                    encoding="utf-8")
     counts = {k: sum(k in u["dates"] for u in units) for k in (*SCHOLARS.values(), "logic")}

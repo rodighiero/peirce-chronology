@@ -30,23 +30,34 @@ body {
 }
 .muted { color: var(--text-secondary); font-size: 13px; }
 
-/* The detail panel floats over the bottom of the chart, which fills the window behind it. */
-.page-head {
-  position: fixed; bottom: 12px; left: 12px; right: 12px; z-index: 4;
-  padding: 10px 14px; font-size: 9px;
-  background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
-  box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.08);
+/* The side column on the right, top to bottom: the unit panel, the dating panel, the bookmarks panel (its lines can be
+   clicked) and the title panel and the Robin panel. The chart fills the rest of the window. */
+.viz-root { --side-w: 340px; }
+.side {
+  position: fixed; top: 12px; bottom: 12px; right: 12px; z-index: 4; width: var(--side-w);
+  display: flex; flex-direction: column; gap: 14px; font-size: 11px; line-height: 1.35;
 }
-/* The keys, in a line just above the panel, on the left (in the gap under the chart's last row). */
+/* The column's heading: the project, and the collection every unit belongs to. */
+.site-head { flex: none; padding: 0 2px; }
+.site-head h1 { margin: 0; font-size: 16px; font-weight: 650; line-height: 20px; }
+.site-head p { margin: 2px 0 0; color: var(--text-secondary); font-size: 10px; }
+.site-head .disclaimer { margin: 3px 0 0; font-size: 9px; line-height: 12px; font-style: italic; }
+.panel {
+  position: relative; flex: none; padding: 10px 14px;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+}
+/* The keys, in a line at the foot of the chart (its rows end above it). */
 .keys {
-  position: absolute; bottom: 100%; left: 2px; margin: 0 0 7px; padding: 0;
-  display: flex; gap: 14px; list-style: none;
+  position: fixed; bottom: 12px; left: 14px; right: calc(24px + var(--side-w)); z-index: 4; margin: 0; padding: 0;
+  display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none;
   font-size: 9px; color: var(--text-secondary); white-space: nowrap;
 }
 .keys li:has(kbd[data-key]) { cursor: pointer; }
 .keys kbd[data-key]:hover { border-color: var(--text-secondary); }
 .keys kbd[data-key]:active { transform: translateY(1px); border-bottom-width: 1px; }
 .keys li { display: flex; align-items: center; gap: 3px; }
+.keys kbd:last-of-type { margin-right: 3px; } /* extra space before the label */
 .keys kbd {
   min-width: 15px; height: 15px; padding: 0 3px;
   display: inline-flex; align-items: center; justify-content: center;
@@ -54,52 +65,54 @@ body {
   background: var(--surface-1); border: 1px solid var(--axis); border-bottom-width: 2px; border-radius: 3px;
 }
 /* The active filter's key is drawn pressed (dark). */
-.keys kbd.on { color: var(--surface-1); background: var(--text-primary); border-color: var(--text-primary); }
 /* Bookmarked rows: a dark ribbon in the chart's right margin. */
 .bookmarks path { fill: var(--text-primary); pointer-events: none; }
-/* The bookmarks panel floats at the top right, where the chart is empty. Its lines can be clicked. */
-.bookmarks-panel {
-  position: fixed; top: 56px; right: 12px; z-index: 4; width: 260px; max-height: 40vh; overflow-y: auto;
-  padding: 8px 12px; font-size: 10px; line-height: 16px;
-  background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-}
+/* Panels that scroll keep their title on the border: the box itself doesn't scroll, its list does. */
+.bookmarks-panel { flex: 0 1 auto; min-height: 48px; display: flex; flex-direction: column; padding: 10px 12px 8px; font-size: 10px; line-height: 16px; }
 .bookmarks-panel li { cursor: pointer; }
-/* The transcription pane: on the right, under the decade labels and above the detail panel. The bookmarks
-   panel moves to its left while it is open. */
+/* The transcription pane: left of the side column, from the Unit panel's top (set in main.js) to the window's foot. */
 .reader {
-  position: fixed; top: 56px; right: 12px; z-index: 4; width: min(420px, 40vw); overflow-y: auto;
-  padding: 10px 16px 16px; font-size: 11px; line-height: 1.5;
+  position: fixed; top: 56px; bottom: 12px; right: calc(24px + var(--side-w)); z-index: 4; width: var(--side-w);
+  display: flex; flex-direction: column; padding: 12px 0 0; font-size: 11px; line-height: 1.5;
   background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
 }
-/* The Robin panel: bottom left, above the key line, where the chart is empty. */
-.robin-panel {
-  position: fixed; left: 12px; z-index: 4; width: 190px; max-height: 60vh; overflow-y: auto;
-  padding: 8px 10px; font-size: 10px; line-height: 14px;
-  background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+/* Every panel is as tall as its content; when the column runs short, the bookmarks and Robin lists shrink and scroll. */
+.reader .r-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 16px; }
+#robin-list { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* The filters panel: the units shown (a segmented control: all, dated, undated; the active one is dark),
+   the title field, then Robin's classification, whose list shrinks and scrolls when the column runs short. */
+.filters-panel {
+  flex: 0 1 auto; min-height: 140px; display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 10px 8px; font-size: 10px; line-height: 14px;
 }
+.f-row { flex: none; display: flex; gap: 6px; }
+.f-row .title-filter { flex: 1; min-width: 0; width: auto; }
+.seg { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--axis); border-radius: 4px; overflow: hidden; }
+.seg button {
+  padding: 3px 7px; font: inherit; color: var(--text-primary); background: var(--surface-1);
+  border: 0; border-left: 1px solid var(--axis); cursor: pointer;
+}
+.seg button:first-child { border-left: 0; }
+.seg button:hover { background: rgba(11, 11, 11, 0.05); }
+.seg button.on { color: var(--surface-1); background: var(--text-primary); }
 .title-filter {
-  display: block; width: 100%; margin: 2px 0 8px; padding: 3px 6px;
+  flex: none; display: block; width: 100%; margin: 0; padding: 3px 6px;
   font: inherit; color: var(--text-primary); background: var(--surface-1);
   border: 1px solid var(--axis); border-radius: 4px; outline: none;
 }
 .title-filter:focus { border-color: var(--text-secondary); }
-.robin-panel ol { margin: 2px 0 0; padding: 0; list-style: none; }
-.robin-panel li { display: flex; justify-content: space-between; gap: 8px; margin: 0 -5px; padding: 0 5px; border-radius: 3px; white-space: nowrap; cursor: pointer; }
-.robin-panel li:hover { background: rgba(11, 11, 11, 0.05); }
-.robin-panel li.on { background: var(--text-primary); color: var(--surface-1); }
-.robin-panel li span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.robin-panel i { display: inline-block; width: 26px; font-style: normal; opacity: 0.6; font-variant-numeric: tabular-nums; }
+.filters-panel ol, .bookmarks-panel ol { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 0 6px; list-style: none; }
+.filters-panel li { display: flex; justify-content: space-between; gap: 8px; margin: 0 -5px; padding: 0 5px; border-radius: 3px; white-space: nowrap; cursor: pointer; }
+.filters-panel li:hover { background: rgba(11, 11, 11, 0.05); }
+.keys .opt.on { font-weight: 700; color: var(--text-primary); }
+.filters-panel li.on { background: var(--text-primary); color: var(--surface-1); }
+.filters-panel li span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.filters-panel i { display: inline-block; width: 26px; font-style: normal; opacity: 0.6; font-variant-numeric: tabular-nums; }
 .r-n { flex: none; font-variant-numeric: tabular-nums; opacity: 0.7; }
-.reading .bookmarks-panel { right: calc(24px + min(420px, 40vw)); }
-.r-head { margin: 2px 0 10px; font-weight: 500; }
-.r-head b { font-weight: 650; margin-right: 4px; }
 .reader section { padding-top: 8px; border-top: 1px solid var(--border); }
-.r-page { color: var(--text-secondary); font-size: 9px; letter-spacing: 0.05em; font-variant-numeric: tabular-nums; }
+.reader section:first-child { border-top: 0; }
 .reader p { margin: 2px 0 12px; white-space: pre-wrap; font-family: Georgia, "Times New Roman", serif; font-size: 12px; }
-.bookmarks-panel ol { margin: 2px 0 0; padding: 0; list-style: none; }
 .bookmarks-panel li { display: flex; gap: 8px; margin: 0 -6px; padding: 0 6px; border-radius: 3px; white-space: nowrap; }
 .bookmarks-panel li:hover { background: rgba(11, 11, 11, 0.05); }
 .bookmarks-panel li.on { background: rgba(11, 11, 11, 0.09); }
@@ -123,36 +136,43 @@ body {
 .axis line, .axis path { stroke: var(--axis); }
 .grid line { stroke: var(--grid); }
 
-/* The detail panel: three zones (who the unit is · its dates, model first · the model's probabilities),
-   at a fixed height so hovering never shifts the chart. */
-.page-head { font-size: 11px; line-height: 1.35; }
-.detail {
-  height: 140px; overflow: hidden;
-  display: grid; grid-template-columns: minmax(220px, 1.4fr) minmax(200px, 1fr) minmax(220px, 1.2fr); gap: 24px;
-}
+/* The detail panel: three zones stacked (who the unit is · its dates, model first · the model's
+   probabilities), each at a fixed height so hovering never shifts the column. */
+.detail { display: flex; flex-direction: column; gap: 10px; } /* not overflow: hidden: its title sits on the border */
 .detail > * { min-width: 0; overflow: hidden; }
 /* Every line has a fixed height and never wraps, so values change in place. */
 .d-id, .d-dates { display: flex; flex-direction: column; }
-.d-dates, .d-third { padding-left: 24px; border-left: 1px solid var(--border); }
+.d-third { padding-top: 10px; border-top: 1px solid var(--border); }
 .d-third { display: flex; flex-direction: column; }
 .detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); grid-auto-rows: 14px; gap: 0 12px; margin: 0; }
 .detail dt { color: var(--text-secondary); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .detail dd { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* Each panel's title sits centred on the box's top border (small uppercase, no background of its own). */
+.p-title {
+  position: absolute; top: -6px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 20px);
+  display: flex; align-items: center; height: 12px; margin: 0; padding: 0 4px;
+  font-size: 9px; font-weight: 650; line-height: 12px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: #999999; background: transparent; white-space: nowrap; overflow: hidden;
+}
+/* A value that may take two lines (the title): its row is always two lines tall. */
+.detail dt.d-wrap { grid-row: span 2; align-items: flex-start; }
+.detail dd.d-wrap {
+  grid-row: span 2; white-space: normal; line-height: 14px; font-weight: 500;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+/* The unit's metadata under its title, in two columns. */
+.d-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 14px; }
+.d-id .d-cols { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); margin-top: 6px; }
 .d-kicker { height: 14px; color: var(--text-secondary); font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.d-ms { height: 28px; font-size: 20px; font-weight: 650; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.d-title { font-size: 11px; font-weight: 500; }
-/* The whole title: up to three lines (the longest titles fit), always the same height. */
-.d-fulltitle { height: 42px; line-height: 14px; font-weight: 500; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.d-id dl { margin-top: auto; }
 .hint { color: var(--text-secondary); }
+.d-pin-icon { margin-left: 6px; width: 10px; height: 10px; color: var(--text-primary); }
+.p-title .d-pin { margin: 0 0 0 6px; font-size: 8px; font-weight: 600; line-height: 11px; }
 .d-pin {
   display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 3px;
   background: var(--text-primary); color: var(--surface-1); letter-spacing: 0.05em;
 }
 /* The model leads: its year in bold red. */
-.d-ms.d-year { color: var(--model); }
-.d-estimate { font-weight: 650; height: 14px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.d-dates dl { margin-top: auto; }
+.d-model { color: var(--model); font-weight: 650; }
 .swatch { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
 .prob { display: block; }
 .prob .axis text { font-size: 9px; }
@@ -192,7 +212,6 @@ svg.rows.hovering .tracks, svg.rows.hovering .marks { opacity: 0.7; }
 
 @media (max-width: 700px) {
   .viz-root { padding: 12px; }
-  .page-head { bottom: 8px; left: 8px; right: 8px; padding: 8px 10px; }
-  .detail { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .viz-root { --side-w: 260px; }
   .d-third { display: none; }
 }
