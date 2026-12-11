@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Peirce Chronology</title>
+    <script type="module" crossorigin src="./assets/index-BvFPaFuF.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-dlpmILcV.css">
+  </head>
+  <body>
+    <main class="viz-root">
+      <div id="side" class="side" data-hold>
+        <header class="site-head">
+          <h1>Peirce Chronology</h1>
+          <p class="disclaimer">A research prototype dating the Charles S. Peirce papers at Houghton Library (MS Am 1632). Of 1,621 units, 990 carry a date from the catalogues (Irvine, Kloesel, Houghton, the Logic Notebook); MAD-P, a model trained on them, reads the transcriptions and page images of the other 631 and gives each a probability for every year from 1849 to 1914. Its dates are machine estimates, not attributions: read them against the catalogues and the manuscripts. Transcriptions are shown; microfilm images are not published.</p>
+        </header>
+        <aside id="detail" class="detail panel" aria-live="polite"></aside>
+        <aside id="dating" class="detail panel" aria-live="polite"></aside>
+        <aside id="filters" class="filters-panel panel">
+          <div class="p-title">Filters</div>
+          <div class="f-row">
+            <input id="title-filter" class="title-filter" type="search" placeholder="Filter by title" aria-label="Filter by title" autocomplete="off" spellcheck="false" />
+            <div id="split" class="seg" role="group" aria-label="Units shown">
+              <button type="button" data-filter="0">All</button><button type="button" data-filter="1">Dated</button><button type="button" data-filter="2">Undated</button>
+            </div>
+          </div>
+          <div id="robin-list"></div>
+        </aside>
+        <aside id="bookmarks" class="bookmarks-panel panel" hidden></aside>
+      </div>
+      <ul id="keys" class="keys" data-hold aria-label="Keyboard (each key can also be clicked)">
+        <li><kbd data-key="ArrowUp">↑</kbd><kbd data-key="ArrowDown">↓</kbd> step</li>
+        <li><kbd>⇧</kbd>+<kbd data-key="ArrowUp" data-shift>↑</kbd><kbd data-key="ArrowDown" data-shift>↓</kbd> step by ten</li>
+        <li><kbd data-key=" ">Space</kbd> <span class="opt" data-pin="0">pin</span>/<span class="opt" data-pin="1">unpin</span></li>
+        <li><kbd data-key="b">B</kbd> <span class="opt" data-mark="0">bookmark</span>/<span class="opt" data-mark="1">unbookmark</span></li>
+        <li><kbd data-key="t">T</kbd> <span class="opt on" data-read="0">show</span>/<span class="opt" data-read="1">hide</span> transcription</li>
+        <li><kbd data-key="h">H</kbd> Houghton catalogue</li>
+      </ul>
+      <aside id="reader" class="reader" data-hold hidden></aside>
+      <div id="chart" aria-label="Timeline of manuscript dates by dating system"></div>
+    </main>
+  </body>
+</html>
